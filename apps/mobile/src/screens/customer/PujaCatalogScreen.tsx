@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -10,12 +10,13 @@ import {
   Dimensions,
   Platform,
   StatusBar,
+  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
-import { SPEEDY_PUJA_CATALOG, CatalogPujaItem } from '../../theme/culturalAssets';
-import { Puja } from '../../types';
+import { Puja, PujaCategory } from '../../types';
+import { api } from '../../api/client';
 
 interface PujaCatalogScreenProps {
   onOpenDrawer?: () => void;
@@ -23,10 +24,20 @@ interface PujaCatalogScreenProps {
   onSelectCity?: () => void;
   selectedCity?: string;
   onSelectPuja: (puja: Puja) => void;
+  initialCategory?: string;
 }
 
 const { width } = Dimensions.get('window');
-const CARD_WIDTH = (width - 40) / 2;
+const CARD_WIDTH = (width - 44) / 2;
+
+const DEFAULT_CATEGORIES = [
+  'All Pujas',
+  'Home Pooja',
+  'Dosha Nivaran',
+  'Vivah & Sanskar',
+  'Havan & Special Pooja',
+  'Festival & Daily Pooja',
+];
 
 export const PujaCatalogScreen: React.FC<PujaCatalogScreenProps> = ({
   onOpenDrawer,
@@ -34,39 +45,68 @@ export const PujaCatalogScreen: React.FC<PujaCatalogScreenProps> = ({
   onSelectCity,
   selectedCity = 'Pune',
   onSelectPuja,
+  initialCategory = 'All Pujas',
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('All Puja');
-  const [showFilterDropdown, setShowFilterDropdown] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
+  const [categoriesList, setCategoriesList] = useState<PujaCategory[]>([]);
+  const [pujas, setPujas] = useState<Puja[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
   const insets = useSafeAreaInsets();
   const headerPaddingTop = Platform.OS === 'android'
     ? (StatusBar.currentHeight || 28) + 8
     : Math.max(insets.top, 20) + 6;
 
-  const filterCategories = ['All Puja', 'Regular Puja', 'Festive Puja', 'All Hawan'];
+  // Load Categories & Pujas from Database via API
+  const loadCatalogData = async () => {
+    try {
+      setLoading(true);
+      const [catsRes, pujasRes] = await Promise.all([
+        api.getCategories().catch(() => []),
+        api.getPujas().catch(() => []),
+      ]);
 
-  const filteredPujas = SPEEDY_PUJA_CATALOG.filter((item) => {
-    const categoryMatch =
-      selectedCategory === 'All Puja' || item.category === selectedCategory;
-    const searchMatch =
-      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.devanagariName.includes(searchQuery);
-    return categoryMatch && searchMatch;
-  });
-
-  const handlePujaPress = (item: CatalogPujaItem) => {
-    // Map catalog item to Puja type
-    const puja: Puja = {
-      id: item.id,
-      categoryId: item.category,
-      title: item.name,
-      slug: item.id,
-      description: item.description,
-      basePrice: item.price,
-      durationMinutes: parseInt(item.duration) || 120,
-    };
-    onSelectPuja(puja);
+      if (catsRes && catsRes.length > 0) {
+        setCategoriesList(catsRes);
+      }
+      if (pujasRes && pujasRes.length > 0) {
+        setPujas(pujasRes);
+      }
+    } catch (err) {
+      console.warn('Error loading puja catalog:', err);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   };
+
+  useEffect(() => {
+    loadCatalogData();
+  }, []);
+
+  // Filter pujas based on selected category & search query
+  const filteredPujas = pujas.filter((item) => {
+    const titleMatch = (item.title || '').toLowerCase().includes(searchQuery.toLowerCase());
+    const descMatch = (item.description || '').toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch = !searchQuery.trim() || titleMatch || descMatch;
+
+    if (!matchesSearch) return false;
+
+    if (selectedCategory === 'All Pujas') return true;
+
+    // Match by category name or slug
+    const categoryName = item.category?.name || '';
+    if (categoryName.toLowerCase() === selectedCategory.toLowerCase()) {
+      return true;
+    }
+
+    // Match if category slug relates
+    const normalizedCat = selectedCategory.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const itemCatNorm = categoryName.toLowerCase().replace(/[^a-z0-9]/g, '');
+    return itemCatNorm.includes(normalizedCat) || normalizedCat.includes(itemCatNorm);
+  });
 
   return (
     <View style={styles.safe}>
@@ -92,95 +132,163 @@ export const PujaCatalogScreen: React.FC<PujaCatalogScreenProps> = ({
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {/* Marketplace Banner */}
+        <View style={styles.marketBanner}>
+          <View style={{ flex: 1 }}>
+            <View style={styles.marketTag}>
+              <Ionicons name="shield-checkmark" size={12} color="#B45309" />
+              <Text style={styles.marketTagText}>100% Shastric Vidhi</Text>
+            </View>
+            <Text style={styles.marketTitle}>Puja Marketplace</Text>
+            <Text style={styles.marketSub}>Book verified Gurukul Pandits & pure temple samagri kits</Text>
+          </View>
+          <View style={styles.marketIconCircle}>
+            <Ionicons name="flame" size={26} color="#EA580C" />
+          </View>
+        </View>
+
         {/* Search Bar */}
         <View style={styles.searchBar}>
           <Ionicons name="search" size={18} color="#8C7A70" style={{ marginRight: 8 }} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search Puja"
+            placeholder="Search by puja name (e.g. Satyanarayan, Griha Pravesh)..."
             placeholderTextColor="#8C7A70"
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <Ionicons name="close-circle" size={18} color="#8C7A70" />
+            </TouchableOpacity>
+          )}
         </View>
 
-        {/* Category Dropdown Pill */}
-        <View style={styles.filterRow}>
-          <TouchableOpacity
-            style={styles.dropdownBtn}
-            onPress={() => setShowFilterDropdown(!showFilterDropdown)}
-          >
-            <Text style={styles.dropdownText}>{selectedCategory}</Text>
-            <Ionicons
-              name={showFilterDropdown ? 'chevron-up' : 'chevron-down'}
-              size={14}
-              color={colors.primary}
-            />
-          </TouchableOpacity>
-        </View>
-
-        {/* Dropdown Options List */}
-        {showFilterDropdown && (
-          <View style={styles.dropdownMenu}>
-            {filterCategories.map((cat) => (
+        {/* Category Filter Pills (5 Core Categories + All) */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.categoryPillsScroll}
+        >
+          {DEFAULT_CATEGORIES.map((cat) => {
+            const isSelected = selectedCategory === cat;
+            return (
               <TouchableOpacity
                 key={cat}
-                style={[
-                  styles.dropdownOption,
-                  selectedCategory === cat && styles.dropdownOptionActive,
-                ]}
-                onPress={() => {
-                  setSelectedCategory(cat);
-                  setShowFilterDropdown(false);
-                }}
+                style={[styles.categoryPill, isSelected && styles.categoryPillActive]}
+                onPress={() => setSelectedCategory(cat)}
+                activeOpacity={0.8}
               >
-                <Text
-                  style={[
-                    styles.dropdownOptionText,
-                    selectedCategory === cat && styles.dropdownOptionTextActive,
-                  ]}
-                >
+                <Text style={[styles.categoryPillText, isSelected && styles.categoryPillTextActive]}>
                   {cat}
                 </Text>
               </TouchableOpacity>
-            ))}
+            );
+          })}
+        </ScrollView>
+
+        {/* Loading Indicator */}
+        {loading && (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={styles.loadingText}>Loading sacred rituals from PostgreSQL...</Text>
           </View>
         )}
 
-        {/* 2-Column Grid of Puja Cards (matching screenshot) */}
-        <View style={styles.gridContainer}>
-          {filteredPujas.map((item) => (
+        {/* Empty State */}
+        {!loading && filteredPujas.length === 0 && (
+          <View style={styles.emptyContainer}>
+            <Ionicons name="search" size={40} color="#D1C7BD" />
+            <Text style={styles.emptyTitle}>No Pujas Found</Text>
+            <Text style={styles.emptySub}>Try searching with a different name or select "All Pujas"</Text>
             <TouchableOpacity
-              key={item.id}
-              style={styles.card}
-              activeOpacity={0.85}
-              onPress={() => handlePujaPress(item)}
+              style={styles.resetFilterBtn}
+              onPress={() => {
+                setSelectedCategory('All Pujas');
+                setSearchQuery('');
+              }}
             >
-              {/* Photo with Discount Badge */}
-              <View style={styles.imageContainer}>
-                <Image source={item.image} style={styles.pujaImage} resizeMode="cover" />
-                {item.discount && (
-                  <View style={styles.discountBadge}>
-                    <Text style={styles.discountText}>{item.discount}</Text>
-                  </View>
-                )}
-              </View>
-
-              {/* Title & Pricing */}
-              <View style={styles.cardInfo}>
-                <Text style={styles.pujaName} numberOfLines={1}>
-                  {item.name}
-                </Text>
-                <View style={styles.priceRow}>
-                  <Text style={styles.currentPrice}>{item.price}/-</Text>
-                  {item.originalPrice > item.price && (
-                    <Text style={styles.originalPrice}>{item.originalPrice}/-</Text>
-                  )}
-                </View>
-              </View>
+              <Text style={styles.resetFilterBtnText}>Show All Pujas</Text>
             </TouchableOpacity>
-          ))}
-        </View>
+          </View>
+        )}
+
+        {/* 2-Column Responsive Grid of Puja Cards */}
+        {!loading && filteredPujas.length > 0 && (
+          <View style={styles.gridContainer}>
+            {filteredPujas.map((item) => {
+              const basePriceNum = Number(item.basePrice) || 2500;
+              const formattedPrice = `₹${basePriceNum.toLocaleString('en-IN')}`;
+              const durationHrs = Math.round((item.durationMinutes || 120) / 60);
+
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.card}
+                  activeOpacity={0.88}
+                  onPress={() => onSelectPuja(item)}
+                >
+                  {/* Puja Thumbnail / Visual Header */}
+                  <View style={styles.cardHeaderBox}>
+                    <View style={styles.pujaSymbolCircle}>
+                      <Ionicons name="flame" size={20} color="#EA580C" />
+                    </View>
+                    <View style={styles.durationBadge}>
+                      <Ionicons name="time-outline" size={11} color="#B45309" />
+                      <Text style={styles.durationBadgeText}>{durationHrs} hrs</Text>
+                    </View>
+                  </View>
+
+                  {/* Category Tag */}
+                  {item.category?.name && (
+                    <View style={styles.cardCategoryBadge}>
+                      <Text style={styles.cardCategoryText} numberOfLines={1}>
+                        {item.category.name}
+                      </Text>
+                    </View>
+                  )}
+
+                  {/* Title & Description */}
+                  <View style={styles.cardInfo}>
+                    <Text style={styles.pujaName} numberOfLines={2}>
+                      {item.title}
+                    </Text>
+
+                    <Text style={styles.pujaDesc} numberOfLines={2}>
+                      {item.description}
+                    </Text>
+
+                    {/* Features row */}
+                    <View style={styles.featuresRow}>
+                      <View style={styles.featureItem}>
+                        <Ionicons name="bag-check" size={12} color="#059669" />
+                        <Text style={styles.featureText}>Kit Available</Text>
+                      </View>
+                      <View style={styles.featureItem}>
+                        <Ionicons name="checkmark-circle" size={12} color="#2563EB" />
+                        <Text style={styles.featureText}>Vedic Pandit</Text>
+                      </View>
+                    </View>
+
+                    {/* Price and Book CTA */}
+                    <View style={styles.priceRow}>
+                      <View>
+                        <Text style={styles.priceLabel}>Starting from</Text>
+                        <Text style={styles.currentPrice}>{formattedPrice}</Text>
+                      </View>
+                      <View style={styles.bookBtn}>
+                        <Text style={styles.bookBtnText}>Book</Text>
+                        <Ionicons name="chevron-forward" size={13} color="#FFFFFF" />
+                      </View>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
+        <View style={{ height: 40 }} />
       </ScrollView>
     </View>
   );
@@ -189,7 +297,7 @@ export const PujaCatalogScreen: React.FC<PujaCatalogScreenProps> = ({
 const styles = StyleSheet.create({
   safe: {
     flex: 1,
-    backgroundColor: '#FFF8EC', // Warm cream background matching screenshot
+    backgroundColor: '#FFF8EC',
   },
   header: {
     flexDirection: 'row',
@@ -198,6 +306,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 10,
     backgroundColor: '#FFF8EC',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0E2D0',
   },
   menuBtn: {
     padding: 6,
@@ -240,135 +350,265 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingBottom: 40,
   },
+  marketBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFBEB',
+    borderRadius: 14,
+    padding: 14,
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  marketTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    alignSelf: 'flex-start',
+    marginBottom: 4,
+  },
+  marketTagText: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#B45309',
+  },
+  marketTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  marketSub: {
+    fontSize: 11,
+    color: '#7C6B5E',
+    marginTop: 2,
+  },
+  marketIconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#FFEDD5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 10,
+  },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderRadius: 8,
+    borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    marginTop: 8,
-    marginBottom: 10,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: '#EBDCCB',
   },
   searchInput: {
     flex: 1,
     fontSize: 13,
-    color: colors.textPrimary,
+    color: '#382820',
+    padding: 0,
   },
-  filterRow: {
-    alignItems: 'flex-end',
-    marginBottom: 12,
-  },
-  dropdownBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 6,
+  categoryPillsScroll: {
+    paddingVertical: 12,
     gap: 8,
-    shadowColor: '#000',
-    shadowOpacity: 0.03,
-    shadowRadius: 2,
-    elevation: 1,
   },
-  dropdownText: {
+  categoryPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E8DAC8',
+  },
+  categoryPillActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  categoryPillText: {
     fontSize: 12,
     fontWeight: '600',
-    color: colors.primary,
+    color: '#6B584E',
   },
-  dropdownMenu: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
-    paddingVertical: 4,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 3,
+  categoryPillTextActive: {
+    color: '#FFFFFF',
   },
-  dropdownOption: {
+  loadingContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+    gap: 8,
+  },
+  loadingText: {
+    fontSize: 12,
+    color: '#8A7A70',
+  },
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#4A3B32',
+    marginTop: 8,
+  },
+  emptySub: {
+    fontSize: 12,
+    color: '#8A7A70',
+    marginTop: 4,
+    textAlign: 'center',
+    paddingHorizontal: 20,
+  },
+  resetFilterBtn: {
+    backgroundColor: colors.primary,
     paddingHorizontal: 16,
     paddingVertical: 8,
+    borderRadius: 10,
+    marginTop: 14,
   },
-  dropdownOptionActive: {
-    backgroundColor: '#FFF8EC',
-  },
-  dropdownOptionText: {
+  resetFilterBtnText: {
     fontSize: 12,
-    color: '#382820',
-  },
-  dropdownOptionTextActive: {
     fontWeight: '700',
-    color: colors.primary,
+    color: '#FFFFFF',
   },
   gridContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 4,
   },
   card: {
     width: CARD_WIDTH,
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    borderRadius: 16,
     overflow: 'hidden',
-    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#EDE0CB',
     shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 4,
     elevation: 2,
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'space-between',
   },
-  imageContainer: {
-    width: '100%',
-    height: CARD_WIDTH * 0.85,
-    position: 'relative',
+  cardHeaderBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 6,
+    backgroundColor: '#FFFDF9',
   },
-  pujaImage: {
-    width: '100%',
-    height: '100%',
+  pujaSymbolCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#FFF7ED',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#FED7AA',
   },
-  discountBadge: {
-    position: 'absolute',
-    top: 6,
-    left: 6,
-    backgroundColor: '#FFFFFF',
+  durationBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FEF3C7',
     paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
+    paddingVertical: 3,
+    borderRadius: 6,
   },
-  discountText: {
+  durationBadgeText: {
     fontSize: 10,
     fontWeight: '700',
-    color: colors.primary,
+    color: '#B45309',
+  },
+  cardCategoryBadge: {
+    paddingHorizontal: 12,
+    paddingTop: 2,
+  },
+  cardCategoryText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#9C2A2A',
+    textTransform: 'uppercase',
   },
   cardInfo: {
-    padding: 10,
-    alignItems: 'center',
+    padding: 12,
+    flex: 1,
+    justifyContent: 'space-between',
   },
   pujaName: {
     fontSize: 13,
-    fontWeight: '700',
-    color: colors.primary,
-    marginBottom: 4,
-    textAlign: 'center',
+    fontWeight: '800',
+    color: '#26201E',
+    lineHeight: 18,
+    minHeight: 36,
+  },
+  pujaDesc: {
+    fontSize: 10,
+    color: '#7C6B5E',
+    lineHeight: 14,
+    marginTop: 4,
+    minHeight: 28,
+  },
+  featuresRow: {
+    flexDirection: 'column',
+    gap: 3,
+    marginTop: 8,
+    paddingVertical: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#F5ECE1',
+  },
+  featureItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  featureText: {
+    fontSize: 9,
+    fontWeight: '600',
+    color: '#554740',
   },
   priceRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'space-between',
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#EDE0CB',
+  },
+  priceLabel: {
+    fontSize: 8,
+    color: '#8A7A70',
+    fontWeight: '600',
   },
   currentPrice: {
-    fontSize: 12.5,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '800',
     color: colors.primary,
   },
-  originalPrice: {
+  bookBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  bookBtnText: {
     fontSize: 11,
-    color: '#8C7A70',
-    textDecorationLine: 'line-through',
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });

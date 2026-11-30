@@ -31,6 +31,8 @@ import {
   PanchangMuhuratItem,
 } from '../../theme/culturalAssets';
 import { KundaliModal } from '../../components/common/KundaliModal';
+import { DailyHoroscopeModal } from '../../components/common/DailyHoroscopeModal';
+import { YearlyHoroscopeModal } from '../../components/common/YearlyHoroscopeModal';
 import { ReviewRatingModal } from '../../components/common/ReviewRatingModal';
 import { DevSutraLogo } from '../../components/common/DevSutraLogo';
 import { formatStandardDate, formatStandardTime } from '../../utils/dateUtils';
@@ -79,6 +81,8 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
   const [panditsLoading, setPanditsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [showKundaliModal, setShowKundaliModal] = useState(false);
+  const [showDailyHoroscopeModal, setShowDailyHoroscopeModal] = useState(false);
+  const [showYearlyHoroscopeModal, setShowYearlyHoroscopeModal] = useState(false);
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [upcomingBooking, setUpcomingBooking] = useState<Booking | null>(null);
 
@@ -354,6 +358,151 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
               </View>
             </View>
           </View>
+        </View>
+
+        {/* ============================================================= */}
+        {/* 5 MAIN CORE SERVICES: KUNDALI, HOROSCOPE, YEARLY HOROSCOPE, POOJA ON DEMAND, BOOK PANDIT */}
+        {/* ============================================================= */}
+        <View style={styles.mainServicesSection}>
+          <View style={styles.mainServicesHeader}>
+            <View style={styles.mainServicesBadge}>
+              <Ionicons name="sparkles" size={13} color="#B45309" />
+              <Text style={styles.mainServicesBadgeText}>DevSutra Core Services</Text>
+            </View>
+            <Text style={styles.mainServicesTitle}>मुख्य वैदिक सेवा दालन</Text>
+            <Text style={styles.mainServicesSub}>Five Essential Portals for your Vedic Rituals & Astrology</Text>
+          </View>
+
+          {/* Top Row: 1. Kundali & 2. Horoscope */}
+          <View style={styles.mainServicesRow}>
+            {/* 1. Kundali */}
+            <TouchableOpacity
+              style={[styles.mainServiceGridCard, { borderColor: '#FCD34D' }]}
+              activeOpacity={0.85}
+              onPress={() => setShowKundaliModal(true)}
+            >
+              <View style={[styles.mainServiceIconBox, { backgroundColor: '#FEF3C7' }]}>
+                <Ionicons name="compass" size={24} color="#D97706" />
+              </View>
+              <View style={styles.mainServiceCardTag}>
+                <Text style={[styles.mainServiceCardTagText, { color: '#B45309' }]}>Lagna & Dasha</Text>
+              </View>
+              <Text style={styles.mainServiceName}>1. Kundali</Text>
+              <Text style={styles.mainServiceMarathi}>जन्म कुंडली</Text>
+              <Text style={styles.mainServiceDesc} numberOfLines={2}>
+                Birth chart, Nakshatra, Guna Milan & planetary doshas
+              </Text>
+              <View style={styles.mainServiceActionRow}>
+                <Text style={[styles.mainServiceActionText, { color: '#D97706' }]}>Open Kundali</Text>
+                <Ionicons name="arrow-forward" size={14} color="#D97706" />
+              </View>
+            </TouchableOpacity>
+
+            {/* 2. Horoscope */}
+            <TouchableOpacity
+              style={[styles.mainServiceGridCard, { borderColor: '#FDBA74' }]}
+              activeOpacity={0.85}
+              onPress={() => setShowDailyHoroscopeModal(true)}
+            >
+              <View style={[styles.mainServiceIconBox, { backgroundColor: '#FFEDD5' }]}>
+                <Ionicons name="sunny" size={24} color="#EA580C" />
+              </View>
+              <View style={styles.mainServiceCardTag}>
+                <Text style={[styles.mainServiceCardTagText, { color: '#C2410C' }]}>Today's Transit</Text>
+              </View>
+              <Text style={styles.mainServiceName}>2. Horoscope</Text>
+              <Text style={styles.mainServiceMarathi}>दैनिक राशीभविष्य</Text>
+              <Text style={styles.mainServiceDesc} numberOfLines={2}>
+                Daily predictions, Shubh Muhurat, lucky color & numbers
+              </Text>
+              <View style={styles.mainServiceActionRow}>
+                <Text style={[styles.mainServiceActionText, { color: '#EA580C' }]}>View Today</Text>
+                <Ionicons name="arrow-forward" size={14} color="#EA580C" />
+              </View>
+            </TouchableOpacity>
+          </View>
+
+          {/* Second Row: 3. Yearly Horoscope & 4. Pooja On Demand */}
+          <View style={styles.mainServicesRow}>
+            {/* 3. Yearly Horoscope */}
+            <TouchableOpacity
+              style={[styles.mainServiceGridCard, { borderColor: '#FED7AA' }]}
+              activeOpacity={0.85}
+              onPress={() => setShowYearlyHoroscopeModal(true)}
+            >
+              <View style={[styles.mainServiceIconBox, { backgroundColor: '#FFF7ED' }]}>
+                <Ionicons name="planet" size={24} color="#C2410C" />
+              </View>
+              <View style={styles.mainServiceCardTag}>
+                <Text style={[styles.mainServiceCardTagText, { color: '#9A3412' }]}>2026 - 2027</Text>
+              </View>
+              <Text style={styles.mainServiceName}>3. Yearly Horoscope</Text>
+              <Text style={styles.mainServiceMarathi}>वार्षिक भविष्य</Text>
+              <Text style={styles.mainServiceDesc} numberOfLines={2}>
+                Annual forecasts, transits & quarterly planetary guide
+              </Text>
+              <View style={styles.mainServiceActionRow}>
+                <Text style={[styles.mainServiceActionText, { color: '#C2410C' }]}>Explore Year</Text>
+                <Ionicons name="arrow-forward" size={14} color="#C2410C" />
+              </View>
+            </TouchableOpacity>
+
+            {/* 4. Pooja On Demand */}
+            <TouchableOpacity
+              style={[styles.mainServiceGridCard, { borderColor: '#FECACA' }]}
+              activeOpacity={0.85}
+              onPress={() => onNavigateCategory('Regular Puja')}
+            >
+              <View style={[styles.mainServiceIconBox, { backgroundColor: '#FEF2F2' }]}>
+                <Ionicons name="flame" size={24} color="#DC2626" />
+              </View>
+              <View style={styles.mainServiceCardTag}>
+                <Text style={[styles.mainServiceCardTagText, { color: '#B91C1C' }]}>Instant Booking</Text>
+              </View>
+              <Text style={styles.mainServiceName}>4. Pooja On Demand</Text>
+              <Text style={styles.mainServiceMarathi}>पूजा ऑन डिमांड</Text>
+              <Text style={styles.mainServiceDesc} numberOfLines={2}>
+                Select sacred ritual & book verified pandit immediately
+              </Text>
+              <View style={styles.mainServiceActionRow}>
+                <Text style={[styles.mainServiceActionText, { color: '#DC2626' }]}>Book Pooja</Text>
+                <Ionicons name="arrow-forward" size={14} color="#DC2626" />
+              </View>
+            </TouchableOpacity>
+          </View>
+
+          {/* Third Row: 5. Book Pandit (Full Width Premium Golden Card) */}
+          <TouchableOpacity
+            style={styles.bookPanditFullCard}
+            activeOpacity={0.88}
+            onPress={() => {
+              if (onNavigateFindPandits) {
+                onNavigateFindPandits();
+              } else {
+                onNavigateExplore();
+              }
+            }}
+          >
+            <View style={styles.bookPanditLeft}>
+              <View style={styles.bookPanditIconCircle}>
+                <Ionicons name="people" size={26} color="#B45309" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <View style={styles.bookPanditBadge}>
+                  <Text style={styles.bookPanditBadgeText}>✦ Gurukul Certified Priests</Text>
+                </View>
+                <Text style={styles.bookPanditTitle}>5. Book Pandit</Text>
+                <Text style={styles.bookPanditMarathi}>प्रमाणित पुरोहित शोध व थेट बुकिंग</Text>
+                <Text style={styles.bookPanditDesc}>
+                  Discover experienced Gurukul Shastri, Rigvedic & Yajurvedic Pandits in {selectedCity}
+                </Text>
+              </View>
+            </View>
+            <View style={styles.bookPanditBtn}>
+              <Text style={styles.bookPanditBtnText}>Find Pandits</Text>
+              <Ionicons name="chevron-forward" size={16} color="#FFFFFF" />
+            </View>
+          </TouchableOpacity>
         </View>
 
         {/* Trust Highlights Strip (Matching Website Exactly) */}
@@ -1173,6 +1322,20 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
       <KundaliModal
         visible={showKundaliModal}
         onClose={() => setShowKundaliModal(false)}
+        onBookPuja={() => onNavigateCategory('Regular Puja')}
+      />
+
+      {/* Daily Horoscope Modal */}
+      <DailyHoroscopeModal
+        visible={showDailyHoroscopeModal}
+        onClose={() => setShowDailyHoroscopeModal(false)}
+        onBookPuja={() => onNavigateCategory('Regular Puja')}
+      />
+
+      {/* Yearly Horoscope Modal */}
+      <YearlyHoroscopeModal
+        visible={showYearlyHoroscopeModal}
+        onClose={() => setShowYearlyHoroscopeModal(false)}
         onBookPuja={() => onNavigateCategory('Regular Puja')}
       />
 
@@ -2820,5 +2983,180 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
     color: '#B45309',
+  },
+  // 5 Main Services Styles
+  mainServicesSection: {
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 8,
+  },
+  mainServicesHeader: {
+    marginBottom: 12,
+  },
+  mainServicesBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    alignSelf: 'flex-start',
+    marginBottom: 4,
+  },
+  mainServicesBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#B45309',
+  },
+  mainServicesTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  mainServicesSub: {
+    fontSize: 12,
+    color: '#7C6B5E',
+    marginTop: 2,
+  },
+  mainServicesRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 12,
+  },
+  mainServiceGridCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1.5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 5,
+    elevation: 2,
+  },
+  mainServiceIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  mainServiceCardTag: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    backgroundColor: '#FFFBEB',
+    marginBottom: 4,
+  },
+  mainServiceCardTagText: {
+    fontSize: 9,
+    fontWeight: '700',
+  },
+  mainServiceName: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#26201E',
+  },
+  mainServiceMarathi: {
+    fontSize: 11,
+    color: '#7C6B5E',
+    marginTop: 1,
+  },
+  mainServiceDesc: {
+    fontSize: 10,
+    color: '#8A7A70',
+    lineHeight: 14,
+    marginTop: 4,
+    minHeight: 28,
+  },
+  mainServiceActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 8,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#F5ECE1',
+  },
+  mainServiceActionText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  bookPanditFullCard: {
+    backgroundColor: '#FFFDF5',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1.5,
+    borderColor: '#FDE68A',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 5,
+    elevation: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  bookPanditLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  bookPanditIconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bookPanditBadge: {
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    alignSelf: 'flex-start',
+    marginBottom: 2,
+  },
+  bookPanditBadgeText: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  bookPanditTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#26201E',
+  },
+  bookPanditMarathi: {
+    fontSize: 11,
+    color: '#7C6B5E',
+  },
+  bookPanditDesc: {
+    fontSize: 10,
+    color: '#8A7A70',
+    lineHeight: 13,
+    marginTop: 2,
+    marginRight: 6,
+  },
+  bookPanditBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  bookPanditBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });

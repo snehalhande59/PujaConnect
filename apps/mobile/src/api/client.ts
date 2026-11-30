@@ -579,6 +579,9 @@ export const api = {
     city: string;
     pincode: string;
     includeSamagri?: boolean;
+    pujaFee?: number;
+    samagriFee?: number;
+    platformFee?: number;
     discountAmount?: number;
     totalAmount?: number;
     specialInstructions?: string;

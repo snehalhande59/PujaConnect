@@ -148,8 +148,8 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
   const [selectedLanguage, setSelectedLanguage] = useState('Marathi');
   const [specialInstructions, setSpecialInstructions] = useState('');
 
-  // Step 4: Samagri Option
-  const [includeSamagri, setIncludeSamagri] = useState(true);
+  // Step 4: 3-Tier Samagri Kit Option
+  const [selectedKitTier, setSelectedKitTier] = useState<'NONE' | 'BASIC' | 'COMPLETE'>('BASIC');
   const [showPaymentModal, setShowPaymentModal] = useState(false);
 
   const [loading, setLoading] = useState(false);
@@ -214,8 +214,17 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
   // Pricing Calculation
   const basePujaPrice = parseFloat(String(selectedPuja?.basePrice || 2500)) || 2500;
   const panditDakshina = parseFloat(String(selectedPandit?.basePrice || 2100)) || 2100;
-  const samagriCost = includeSamagri ? 1500 : 0;
-  const subtotal = Math.max(basePujaPrice, panditDakshina) + samagriCost;
+  const baseSamagriPrice = parseFloat(String(selectedPuja?.samagriPrice || 1100)) || 1100;
+  const completeSamagriPrice = Math.round((baseSamagriPrice * 1.75) / 100) * 100 || 1900;
+
+  const kitCost =
+    selectedKitTier === 'NONE'
+      ? 0
+      : selectedKitTier === 'BASIC'
+      ? baseSamagriPrice
+      : completeSamagriPrice;
+
+  const subtotal = Math.max(basePujaPrice, panditDakshina) + kitCost;
   const totalAmount = Math.max(0, subtotal - discountAmount);
 
   const handleApplyCoupon = async (codeToApply?: string) => {
@@ -301,6 +310,13 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
       const custName = currentUser?.fullName || (currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName || ''}`.trim() : 'Devotee');
       const custPhone = currentUser?.phoneNumber || '9822012345';
 
+      const kitName =
+        selectedKitTier === 'NONE'
+          ? 'Without Samagri (Self-arranged)'
+          : selectedKitTier === 'BASIC'
+          ? 'Basic Puja Kit (21 Items)'
+          : 'Complete Puja Kit (54+ Sacred Items)';
+
       const booking = await api.createBooking({
         pujaId: selectedPuja.id,
         panditProfileId: selectedPandit.id,
@@ -310,10 +326,13 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
         venueAddress: venueAddress.trim(),
         city: city.trim(),
         pincode: pincode.trim(),
-        includeSamagri,
+        includeSamagri: selectedKitTier !== 'NONE',
+        pujaFee: basePujaPrice,
+        samagriFee: kitCost,
+        platformFee: 0,
         discountAmount,
         totalAmount,
-        specialInstructions: `${specialInstructions ? specialInstructions + ' | ' : ''}${appliedCoupon ? 'Coupon: ' + appliedCoupon.code + ' (-₹' + discountAmount + ') | ' : ''}Paid via ${paymentDetails.method} (Txn: ${paymentDetails.paymentId})`,
+        specialInstructions: `${specialInstructions ? specialInstructions + ' | ' : ''}Kit: ${kitName} | ${appliedCoupon ? 'Coupon: ' + appliedCoupon.code + ' (-₹' + discountAmount + ') | ' : ''}Paid via ${paymentDetails.method} (Txn: ${paymentDetails.paymentId})`,
         customerName: custName,
         customerPhone: custPhone,
         paymentMethod: paymentDetails.method,
@@ -352,7 +371,8 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
         venueAddress: venueAddress || 'Shivaji Nagar',
         city: city || 'Pune',
         pincode: pincode || '411005',
-        includeSamagri,
+        includeSamagri: selectedKitTier !== 'NONE',
+        samagriFee: kitCost,
         totalAmount: paymentDetails.amount,
         totalPrice: paymentDetails.amount,
         status: 'CONFIRMED',
@@ -866,29 +886,93 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
               </View>
             </View>
 
-            {/* Samagri Inclusions Toggle */}
-            <TouchableOpacity
-              style={[styles.samagriToggleCard, includeSamagri && styles.samagriToggleActive]}
-              onPress={() => setIncludeSamagri(!includeSamagri)}
-            >
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Ionicons name="gift-outline" size={18} color={colors.secondary} />
-                  <Text style={styles.samagriToggleTitle}>
-                    Include Pure DevSutra Samagri Kit
-                  </Text>
+            {/* 3-Tier Puja Kit Selection */}
+            <View style={styles.card}>
+              <View style={styles.kitSectionHeader}>
+                <View style={styles.kitHeaderIconCircle}>
+                  <Ionicons name="gift" size={18} color="#D97706" />
                 </View>
-                <Text style={styles.samagriToggleDesc}>
-                  Pandit brings 100% pure cow ghee, sacred havan herbs, camphor, dhoop & fresh pooja items.
-                </Text>
-                <Text style={styles.samagriPrice}>+ ₹1,500</Text>
+                <View style={{ flex: 1, marginLeft: 8 }}>
+                  <Text style={styles.kitSectionTitle}>Puja Kit Selection / पूजा सामग्री पर्याय</Text>
+                  <Text style={styles.kitSectionSub}>Choose temple-certified samagri pack or arrange your own</Text>
+                </View>
               </View>
-              <Ionicons
-                name={includeSamagri ? 'checkbox' : 'square-outline'}
-                size={24}
-                color={includeSamagri ? colors.primary : colors.borderDark}
-              />
-            </TouchableOpacity>
+
+              {/* Kit Option 1: Without Samagri */}
+              <TouchableOpacity
+                style={[styles.kitOptionCard, selectedKitTier === 'NONE' && styles.kitOptionCardActive]}
+                activeOpacity={0.85}
+                onPress={() => setSelectedKitTier('NONE')}
+              >
+                <View style={styles.kitRadioCircle}>
+                  {selectedKitTier === 'NONE' && <View style={styles.kitRadioDot} />}
+                </View>
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <View style={styles.kitTitleRow}>
+                    <Text style={styles.kitOptionTitle}>1. Without Samagri (स्वतःची सामग्री)</Text>
+                    <Text style={styles.kitPriceFree}>₹0 (Free)</Text>
+                  </View>
+                  <Text style={styles.kitOptionDesc}>
+                    Devotee arranges sacred samagri. Pandit ji brings personal puja patra & sankalp jal.
+                  </Text>
+                  <View style={styles.kitMetaRow}>
+                    <Text style={styles.kitMetaText}>Quantity: Self-arranged</Text>
+                    <Text style={styles.kitStatusAvail}>✓ Available</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+
+              {/* Kit Option 2: Basic Puja Kit */}
+              <TouchableOpacity
+                style={[styles.kitOptionCard, selectedKitTier === 'BASIC' && styles.kitOptionCardActive]}
+                activeOpacity={0.85}
+                onPress={() => setSelectedKitTier('BASIC')}
+              >
+                <View style={styles.kitRadioCircle}>
+                  {selectedKitTier === 'BASIC' && <View style={styles.kitRadioDot} />}
+                </View>
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <View style={styles.kitTitleRow}>
+                    <Text style={styles.kitOptionTitle}>2. Basic Puja Kit (प्राथमिक किट)</Text>
+                    <Text style={styles.kitPrice}>+ ₹{baseSamagriPrice}</Text>
+                  </View>
+                  <Text style={styles.kitOptionDesc}>
+                    Pure Cow Ghee (250g), Panchamrit, Haldi-Kumkum, Akshat, Janeu, Mauli, Kapoor, Supari, Dhoop, Agarbatti.
+                  </Text>
+                  <View style={styles.kitMetaRow}>
+                    <Text style={styles.kitMetaText}>Included: 21 Sacred Items</Text>
+                    <Text style={styles.kitStatusInStock}>● In Stock (Temple Packed)</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+
+              {/* Kit Option 3: Complete Puja Kit */}
+              <TouchableOpacity
+                style={[styles.kitOptionCard, selectedKitTier === 'COMPLETE' && styles.kitOptionCardActive]}
+                activeOpacity={0.85}
+                onPress={() => setSelectedKitTier('COMPLETE')}
+              >
+                <View style={styles.kitRadioCircle}>
+                  {selectedKitTier === 'COMPLETE' && <View style={styles.kitRadioDot} />}
+                </View>
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <View style={styles.kitTitleRow}>
+                    <View style={styles.completeKitTag}>
+                      <Text style={styles.completeKitTagText}>Most Popular • 100% Shuddh</Text>
+                    </View>
+                    <Text style={styles.kitPrice}>+ ₹{completeSamagriPrice}</Text>
+                  </View>
+                  <Text style={styles.kitOptionTitle}>3. Complete Puja Kit (संपूर्ण वैदिक व हवन किट)</Text>
+                  <Text style={styles.kitOptionDesc}>
+                    54+ Items: Gir Cow Ghee (500g), Navgraha Wood (Samidha), Havan Shakal, Gangajal, Gomutra, Copper Kalash, Sacred Coconut, Dry Fruits, Betel leaves, Sacred Cloth, Navdhanya & Brass Aarti.
+                  </Text>
+                  <View style={styles.kitMetaRow}>
+                    <Text style={styles.kitMetaText}>Included: 54+ Items (Complete Vidhi)</Text>
+                    <Text style={styles.kitStatusInStock}>● Certified Pure</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            </View>
 
             {/* Sacred Coupons & Special Offers Section */}
             <View style={styles.card}>
@@ -976,25 +1060,43 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
               )}
             </View>
 
-            {/* Dakshina Ledger */}
+            {/* Complete Price Breakdown Ledger */}
             <View style={styles.card}>
-              <Text style={styles.sectionHeading}>Dakshina Breakdown</Text>
+              <Text style={styles.sectionHeading}>Complete Price Breakdown / दक्षिणा विवरण</Text>
 
               <View style={styles.ledgerRow}>
-                <Text style={styles.ledgerLabel}>Puja Vidhi & Pandit Dakshina</Text>
-                <Text style={styles.ledgerVal}>₹{Math.max(basePujaPrice, panditDakshina)}</Text>
+                <Text style={styles.ledgerLabel}>Puja Base Charges & Vidhi</Text>
+                <Text style={styles.ledgerVal}>₹{basePujaPrice}</Text>
               </View>
 
-              {includeSamagri && (
-                <View style={styles.ledgerRow}>
-                  <Text style={styles.ledgerLabel}>100% Pure Samagri Kit</Text>
-                  <Text style={styles.ledgerVal}>₹1,500</Text>
-                </View>
-              )}
+              <View style={styles.ledgerRow}>
+                <Text style={styles.ledgerLabel}>Pandit Dakshina ({selectedPandit?.fullName || 'Verified Priest'})</Text>
+                <Text style={styles.ledgerVal}>
+                  {panditDakshina > basePujaPrice ? `₹${panditDakshina}` : 'Included in Base Charges'}
+                </Text>
+              </View>
 
               <View style={styles.ledgerRow}>
-                <Text style={styles.ledgerLabel}>Platform & Booking Fee</Text>
-                <Text style={[styles.ledgerVal, { color: '#166534' }]}>FREE</Text>
+                <Text style={styles.ledgerLabel}>
+                  {selectedKitTier === 'NONE'
+                    ? 'Puja Kit (Without Samagri)'
+                    : selectedKitTier === 'BASIC'
+                    ? 'Basic Puja Kit (21 Items)'
+                    : 'Complete Puja Kit (54+ Sacred Items)'}
+                </Text>
+                <Text style={styles.ledgerVal}>
+                  {kitCost === 0 ? '₹0 (Self arranged)' : `+ ₹${kitCost}`}
+                </Text>
+              </View>
+
+              <View style={styles.ledgerRow}>
+                <Text style={styles.ledgerLabel}>Travel & Transportation ({city})</Text>
+                <Text style={[styles.ledgerVal, { color: '#166534' }]}>INCLUDED / FREE</Text>
+              </View>
+
+              <View style={styles.ledgerRow}>
+                <Text style={styles.ledgerLabel}>Platform Convenience Fee</Text>
+                <Text style={[styles.ledgerVal, { color: '#166534' }]}>WAIVED (₹0)</Text>
               </View>
 
               {discountAmount > 0 && (
@@ -1011,7 +1113,7 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
               <View style={[styles.divider, { marginVertical: 10 }]} />
 
               <View style={styles.ledgerRow}>
-                <Text style={styles.totalLabel}>Total Auspicious Dakshina</Text>
+                <Text style={styles.totalLabel}>Final Payable Amount (एकूण दक्षिणा)</Text>
                 <Text style={styles.totalVal}>₹{totalAmount}</Text>
               </View>
             </View>
@@ -1827,6 +1929,121 @@ const styles = StyleSheet.create({
   },
   tapToApplyText: {
     fontSize: 10,
+    fontWeight: '800',
+    color: '#B45309',
+  },
+  // 3-Tier Puja Kit Selection Styles
+  kitSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  kitHeaderIconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  kitSectionTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#26201E',
+  },
+  kitSectionSub: {
+    fontSize: 11,
+    color: '#7C6B5E',
+    marginTop: 1,
+  },
+  kitOptionCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#E8DAC8',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 10,
+  },
+  kitOptionCardActive: {
+    borderColor: colors.primary,
+    backgroundColor: '#FFFDF9',
+  },
+  kitRadioCircle: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2,
+    borderColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  kitRadioDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.primary,
+  },
+  kitTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  kitOptionTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#26201E',
+  },
+  kitPrice: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  kitPriceFree: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#166534',
+  },
+  kitOptionDesc: {
+    fontSize: 11,
+    lineHeight: 16,
+    color: '#554740',
+  },
+  kitMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 6,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#F5ECE1',
+  },
+  kitMetaText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#7C6B5E',
+  },
+  kitStatusAvail: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#166534',
+  },
+  kitStatusInStock: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  completeKitTag: {
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  completeKitTagText: {
+    fontSize: 9,
     fontWeight: '800',
     color: '#B45309',
   },
