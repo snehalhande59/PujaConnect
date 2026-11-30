@@ -36,6 +36,7 @@ import { YearlyHoroscopeModal } from '../../components/common/YearlyHoroscopeMod
 import { ReviewRatingModal } from '../../components/common/ReviewRatingModal';
 import { DevSutraLogo } from '../../components/common/DevSutraLogo';
 import { formatStandardDate, formatStandardTime } from '../../utils/dateUtils';
+import { MASTER_CATEGORIES, MASTER_PUJAS } from '../../data/pujaCatalogData';
 
 const { width } = Dimensions.get('window');
 
@@ -117,8 +118,8 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
   ]);
 
   const [activeCoupons, setActiveCoupons] = useState<any[]>([]);
-  const [liveCategories, setLiveCategories] = useState<any[]>([]);
-  const [liveTrendingPujas, setLiveTrendingPujas] = useState<any[]>([]);
+  const [liveCategories, setLiveCategories] = useState<any[]>(MASTER_CATEGORIES);
+  const [liveTrendingPujas, setLiveTrendingPujas] = useState<any[]>(MASTER_PUJAS);
 
   const loadData = async () => {
     try {

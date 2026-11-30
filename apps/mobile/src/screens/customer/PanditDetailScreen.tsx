@@ -16,6 +16,7 @@ import { colors } from '../../theme/colors';
 import { PanditProfile, Puja } from '../../types';
 import { api } from '../../api/client';
 import { APP_IMAGES } from '../../theme/culturalAssets';
+import { MASTER_PUJAS } from '../../data/pujaCatalogData';
 
 interface PanditDetailScreenProps {
   pandit: PanditProfile;
@@ -136,9 +137,13 @@ export const PanditDetailScreen: React.FC<PanditDetailScreenProps> = ({
       ? `Pt. ${pandit.user.firstName} ${pandit.user.lastName || ''}`.trim()
       : 'Pt. Vedic Scholar');
 
-  const [allPujas, setAllPujas] = useState<Puja[]>([]);
-  const [loadingPujas, setLoadingPujas] = useState(true);
-  const [selectedPuja, setSelectedPuja] = useState<Puja | null>(null);
+  const [allPujas, setAllPujas] = useState<Puja[]>(MASTER_PUJAS);
+  const [loadingPujas, setLoadingPujas] = useState(false);
+  const [selectedPuja, setSelectedPuja] = useState<Puja | null>(
+    MASTER_PUJAS.find((p) =>
+      pandit.specializations?.some((s) => p.title.toLowerCase().includes(s.toLowerCase()))
+    ) || MASTER_PUJAS[0]
+  );
   const [selectedKitTier, setSelectedKitTier] = useState<'NONE' | 'BASIC' | 'COMPLETE'>('BASIC');
 
   // Load backend pujas from PostgreSQL API

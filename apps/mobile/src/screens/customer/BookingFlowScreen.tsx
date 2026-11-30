@@ -23,6 +23,7 @@ import {
   PaymentSuccessDetails,
 } from '../../components/common/PaymentGatewayModal';
 import { generateMonthWeeks, getAuspiciousDaysForMonth } from '../../utils/muhurathUtils';
+import { MASTER_PUJAS } from '../../data/pujaCatalogData';
 
 interface BookingFlowScreenProps {
   initialPuja?: Puja;
@@ -87,9 +88,9 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
 
   // Form State - initialized with guaranteed verified pandit so spinner never hangs
-  const [selectedPuja, setSelectedPuja] = useState<Puja | null>(initialPuja || null);
+  const [selectedPuja, setSelectedPuja] = useState<Puja | null>(initialPuja || MASTER_PUJAS[0]);
   const [selectedPandit, setSelectedPandit] = useState<PanditProfile>(initialPandit || DEFAULT_VERIFIED_PANDIT);
-  const [availablePujas, setAvailablePujas] = useState<Puja[]>([]);
+  const [availablePujas, setAvailablePujas] = useState<Puja[]>(MASTER_PUJAS);
   const [availablePandits, setAvailablePandits] = useState<PanditProfile[]>([initialPandit || DEFAULT_VERIFIED_PANDIT]);
 
   // Step 2: Interactive Dynamic Vedic Calendar & Time State

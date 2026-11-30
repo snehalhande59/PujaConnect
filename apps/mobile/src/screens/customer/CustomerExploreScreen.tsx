@@ -16,6 +16,7 @@ import { colors } from '../../theme/colors';
 import { api } from '../../api/client';
 import { PanditProfile, Puja } from '../../types';
 import { Badge } from '../../components/common/Badge';
+import { MASTER_PUJAS } from '../../data/pujaCatalogData';
 
 interface CustomerExploreScreenProps {
   onNavigatePanditDetail: (pandit: PanditProfile) => void;
@@ -39,7 +40,7 @@ export const CustomerExploreScreen: React.FC<CustomerExploreScreenProps> = ({
   const [selectedCity, setSelectedCity] = useState('All Cities');
 
   const [pandits, setPandits] = useState<PanditProfile[]>([]);
-  const [pujas, setPujas] = useState<Puja[]>([]);
+  const [pujas, setPujas] = useState<Puja[]>(MASTER_PUJAS);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 

@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { Puja, PujaCategory } from '../../types';
 import { api } from '../../api/client';
+import { MASTER_CATEGORIES, MASTER_PUJAS } from '../../data/pujaCatalogData';
 
 interface PujaCatalogScreenProps {
   onOpenDrawer?: () => void;
@@ -49,9 +50,9 @@ export const PujaCatalogScreen: React.FC<PujaCatalogScreenProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
-  const [categoriesList, setCategoriesList] = useState<PujaCategory[]>([]);
-  const [pujas, setPujas] = useState<Puja[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [categoriesList, setCategoriesList] = useState<PujaCategory[]>(MASTER_CATEGORIES);
+  const [pujas, setPujas] = useState<Puja[]>(MASTER_PUJAS);
+  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const insets = useSafeAreaInsets();
