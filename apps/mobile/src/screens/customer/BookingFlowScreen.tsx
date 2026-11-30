@@ -27,6 +27,7 @@ import { generateMonthWeeks, getAuspiciousDaysForMonth } from '../../utils/muhur
 interface BookingFlowScreenProps {
   initialPuja?: Puja;
   initialPandit?: PanditProfile;
+  initialKitTier?: 'NONE' | 'BASIC' | 'COMPLETE';
   onBack: () => void;
   onBookingSuccess: (booking: Booking) => void;
 }
@@ -74,6 +75,7 @@ const DEFAULT_VERIFIED_PANDIT: PanditProfile = {
 export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
   initialPuja,
   initialPandit,
+  initialKitTier,
   onBack,
   onBookingSuccess,
 }) => {
@@ -149,7 +151,7 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
   const [specialInstructions, setSpecialInstructions] = useState('');
 
   // Step 4: 3-Tier Samagri Kit Option
-  const [selectedKitTier, setSelectedKitTier] = useState<'NONE' | 'BASIC' | 'COMPLETE'>('BASIC');
+  const [selectedKitTier, setSelectedKitTier] = useState<'NONE' | 'BASIC' | 'COMPLETE'>(initialKitTier || 'BASIC');
   const [showPaymentModal, setShowPaymentModal] = useState(false);
 
   const [loading, setLoading] = useState(false);

@@ -220,9 +220,19 @@ export const KundaliModal: React.FC<KundaliModalProps> = ({
             <Text style={styles.headerSubtitle}>Vedic Horoscopic Astro Engine</Text>
           </View>
           {result ? (
-            <TouchableOpacity onPress={handleReset} style={styles.newSearchBtn}>
-              <Ionicons name="refresh" size={18} color={colors.primary} />
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <TouchableOpacity
+                onPress={() => setResult(null)}
+                style={styles.editHeaderBtn}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="create-outline" size={15} color={colors.primary} />
+                <Text style={styles.editHeaderBtnText}>Edit</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={handleReset} style={styles.newSearchBtn}>
+                <Ionicons name="refresh" size={18} color={colors.primary} />
+              </TouchableOpacity>
+            </View>
           ) : (
             <View style={{ width: 36 }} />
           )}
@@ -442,7 +452,7 @@ export const KundaliModal: React.FC<KundaliModalProps> = ({
           ) : (
             /* --- DETAILED KUNDALI REPORT VIEW --- */
             <View style={styles.reportContainer}>
-              {/* Devotee Summary Card */}
+              {/* Devotee Summary Card with Direct Edit Action */}
               <View style={styles.devoteeBadgeCard}>
                 <View style={styles.devoteeRow}>
                   <View style={styles.devoteeAvatar}>
@@ -454,10 +464,14 @@ export const KundaliModal: React.FC<KundaliModalProps> = ({
                       {result.dob} • {result.tob} • {result.pob}
                     </Text>
                   </View>
-                  <View style={styles.vedicVerifiedPill}>
-                    <Ionicons name="shield-checkmark" size={12} color="#15803D" />
-                    <Text style={styles.vedicVerifiedText}>वैदिक पत्रिका</Text>
-                  </View>
+                  <TouchableOpacity
+                    style={styles.editDetailsPill}
+                    activeOpacity={0.8}
+                    onPress={() => setResult(null)}
+                  >
+                    <Ionicons name="create-outline" size={13} color="#B45309" />
+                    <Text style={styles.editDetailsPillText}>Edit / बदला</Text>
+                  </TouchableOpacity>
                 </View>
               </View>
 
@@ -651,11 +665,22 @@ export const KundaliModal: React.FC<KundaliModalProps> = ({
                 </TouchableOpacity>
               </View>
 
-              {/* New Search Button */}
-              <TouchableOpacity style={styles.resetBtn} activeOpacity={0.8} onPress={handleReset}>
-                <Ionicons name="search" size={16} color={colors.primary} />
-                <Text style={styles.resetBtnText}>दुसरी कुंडली शोधा (Search Another Kundali)</Text>
-              </TouchableOpacity>
+              {/* Action Buttons: Edit Details & Search Another */}
+              <View style={styles.actionButtonsRow}>
+                <TouchableOpacity
+                  style={styles.editKundaliBtn}
+                  activeOpacity={0.8}
+                  onPress={() => setResult(null)}
+                >
+                  <Ionicons name="create-outline" size={16} color="#B45309" />
+                  <Text style={styles.editKundaliBtnText}>माहिती बदला (Edit Birth Info)</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity style={styles.resetBtn} activeOpacity={0.8} onPress={handleReset}>
+                  <Ionicons name="refresh" size={16} color={colors.primary} />
+                  <Text style={styles.resetBtnText}>नवीन कुंडली (New Search)</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           )}
         </ScrollView>
@@ -1163,7 +1188,62 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
   },
+  editHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  editHeaderBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  editDetailsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  editDetailsPillText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  actionButtonsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  editKundaliBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1.5,
+    borderColor: '#FCD34D',
+    borderRadius: 10,
+    paddingVertical: 12,
+    gap: 6,
+  },
+  editKundaliBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#92400E',
+  },
   resetBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1175,7 +1255,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   resetBtnText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
     color: colors.primary,
   },

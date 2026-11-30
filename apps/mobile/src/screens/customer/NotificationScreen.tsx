@@ -23,12 +23,13 @@ import { getPanchangDetails } from '../../utils/muhurathUtils';
 interface NotificationScreenProps {
   onBack: () => void;
   onNotificationPress?: (bookingId?: string) => void;
+  onOpenHoroscope?: () => void;
 }
 
 interface NotificationItem {
   id: string;
   bookingId?: string;
-  type: 'CONFIRMED' | 'PENDING' | 'COMPLETED' | 'CANCELLED' | 'PANCHANG' | 'WELCOME';
+  type: 'CONFIRMED' | 'PENDING' | 'COMPLETED' | 'CANCELLED' | 'PANCHANG' | 'WELCOME' | 'HOROSCOPE';
   title: string;
   message: string;
   dateStr: string;
@@ -41,6 +42,7 @@ interface NotificationItem {
 export const NotificationScreen: React.FC<NotificationScreenProps> = ({
   onBack,
   onNotificationPress,
+  onOpenHoroscope,
 }) => {
   const insets = useSafeAreaInsets();
   const headerPaddingTop =
@@ -145,7 +147,20 @@ export const NotificationScreen: React.FC<NotificationScreenProps> = ({
       }
     });
 
-    // 2. Add Live Daily Panchang Alert
+    // 2. Add Live Daily Horoscope Alert (Engaging daily reminder for devotee)
+    list.push({
+      id: `daily-horoscope-${new Date().toISOString().slice(0, 10)}`,
+      type: 'HOROSCOPE',
+      title: '🌟 आजचे दैनिक राशीभविष्य (Check Today\'s Horoscope)',
+      message: 'आजचा दिवस कसा असेल? शुभ मुहूर्त, भाग्यवान रंग, करिअर व आर्थिक संधी तपासा आणि आजचा सिद्ध मंत्र पहा!',
+      dateStr: 'आज (Today Live)',
+      badgeText: 'दैनिक राशीभविष्य',
+      badgeColor: '#D97706',
+      iconName: 'sparkles',
+      isImportant: true,
+    });
+
+    // 3. Add Live Daily Panchang Alert
     list.push({
       id: `panchang-${todayPanchang.dateStr}`,
       type: 'PANCHANG',
@@ -157,7 +172,7 @@ export const NotificationScreen: React.FC<NotificationScreenProps> = ({
       iconName: 'sunny-outline',
     });
 
-    // 3. Add Cultural Welcome
+    // 4. Add Cultural Welcome
     list.push({
       id: 'welcome-notification',
       type: 'WELCOME',
@@ -219,6 +234,10 @@ export const NotificationScreen: React.FC<NotificationScreenProps> = ({
               ]}
               activeOpacity={0.8}
               onPress={() => {
+                if (item.type === 'HOROSCOPE' && onOpenHoroscope) {
+                  onOpenHoroscope();
+                  return;
+                }
                 if (onNotificationPress) {
                   onNotificationPress(item.bookingId);
                 }

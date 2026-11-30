@@ -50,6 +50,7 @@ import { CitySelectorModal } from '../components/common/CitySelectorModal';
 import { PlusMembershipModal } from '../components/common/PlusMembershipModal';
 import { HelpSupportModal } from '../components/common/HelpSupportModal';
 import { KundaliModal } from '../components/common/KundaliModal';
+import { DailyHoroscopeModal } from '../components/common/DailyHoroscopeModal';
 
 // Pandit Screens
 import { PanditDashboardScreen } from '../screens/pandit/PanditDashboardScreen';
@@ -84,6 +85,7 @@ export const RootNavigator: React.FC = () => {
   const [showPlusModal, setShowPlusModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showKundaliModal, setShowKundaliModal] = useState(false);
+  const [showDailyHoroscopeModal, setShowDailyHoroscopeModal] = useState(false);
 
   // Customer Profile Registration Stepper (Post-OTP)
   const [registrationStep, setRegistrationStep] = useState<'none' | 'personal' | 'address'>('none');
@@ -100,6 +102,7 @@ export const RootNavigator: React.FC = () => {
     puja?: Puja;
     pandit?: PanditProfile;
     booking?: Booking;
+    initialKitTier?: 'NONE' | 'BASIC' | 'COMPLETE';
   }>({ type: 'none' });
 
   // Pandit Navigation State
@@ -383,7 +386,14 @@ export const RootNavigator: React.FC = () => {
         <PanditDetailScreen
           pandit={customerDetailView.pandit}
           onBack={() => setCustomerDetailView({ type: 'none' })}
-          onBookPandit={(pandit) => setCustomerDetailView({ type: 'booking_flow', pandit })}
+          onBookPandit={(pandit, selectedPuja, kitTier) =>
+            setCustomerDetailView({
+              type: 'booking_flow',
+              pandit,
+              puja: selectedPuja,
+              initialKitTier: kitTier,
+            })
+          }
         />
       );
     }
@@ -393,6 +403,7 @@ export const RootNavigator: React.FC = () => {
         <BookingFlowScreen
           initialPuja={customerDetailView.puja}
           initialPandit={customerDetailView.pandit}
+          initialKitTier={customerDetailView.initialKitTier}
           onBack={() => setCustomerDetailView({ type: 'none' })}
           onBookingSuccess={(booking) =>
             setCustomerDetailView({ type: 'booking_confirm', booking })
@@ -463,6 +474,9 @@ export const RootNavigator: React.FC = () => {
           onBack={() => setCustomerDetailView({ type: 'none' })}
           onNotificationPress={() => {
             setCustomerDetailView({ type: 'bookings' });
+          }}
+          onOpenHoroscope={() => {
+            setShowDailyHoroscopeModal(true);
           }}
         />
       );
@@ -711,6 +725,15 @@ export const RootNavigator: React.FC = () => {
           onClose={() => setShowKundaliModal(false)}
           onBookPuja={() => {
             setShowKundaliModal(false);
+            setCustomerTab('puja');
+          }}
+        />
+
+        <DailyHoroscopeModal
+          visible={showDailyHoroscopeModal}
+          onClose={() => setShowDailyHoroscopeModal(false)}
+          onBookPuja={() => {
+            setShowDailyHoroscopeModal(false);
             setCustomerTab('puja');
           }}
         />
