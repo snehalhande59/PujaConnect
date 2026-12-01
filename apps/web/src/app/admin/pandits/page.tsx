@@ -82,6 +82,109 @@ export default function AdminPanditsPage() {
   const [panditBookings, setPanditBookings] = useState<any[]>([]);
   const [loadingBookings, setLoadingBookings] = useState(false);
 
+  // Modal State: Services, Charges & Availability Schedule
+  const [managePandit, setManagePandit] = useState<any | null>(null);
+  const [panditServices, setPanditServices] = useState<any[]>([]);
+  const [allPujasForAssign, setAllPujasForAssign] = useState<any[]>([]);
+  const [panditSchedule, setPanditSchedule] = useState<{ schedule: any[]; bookedSlots: any[] }>({
+    schedule: [],
+    bookedSlots: [],
+  });
+  const [serviceForm, setServiceForm] = useState({
+    pujaId: '',
+    customPrice: '',
+    travelCharges: '',
+    additionalCharges: '',
+    isApproved: true,
+    isActive: true,
+  });
+  const [slotForm, setSlotForm] = useState({
+    specificDate: new Date().toISOString().split('T')[0],
+    startTime: '06:00',
+    endTime: '21:00',
+    isBooked: true,
+  });
+
+  const openManageServicesAndSlots = async (p: any) => {
+    setManagePandit(p);
+    const token = getClientToken();
+    if (!token) return;
+    const [svcRes, availRes, pujasRes] = await Promise.all([
+      fetch(`${API_BASE_URL}/admin/pandits/${p.id}/services`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((r) => (r.ok ? r.json() : null)),
+      fetch(`${API_BASE_URL}/admin/pandits/${p.id}/availability`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((r) => (r.ok ? r.json() : null)),
+      fetch(`${API_BASE_URL}/admin/pujas?limit=100`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((r) => (r.ok ? r.json() : null)),
+    ]);
+    const svcList = Array.isArray(svcRes) ? svcRes : svcRes?.data || [];
+    const availData = availRes?.data || availRes || { schedule: [], bookedSlots: [] };
+    const pujasList = pujasRes?.data?.pujas || pujasRes?.pujas || pujasRes?.data || [];
+    setPanditServices(Array.isArray(svcList) ? svcList : []);
+    setPanditSchedule(availData);
+    setAllPujasForAssign(Array.isArray(pujasList) ? pujasList : []);
+    if (Array.isArray(pujasList) && pujasList.length > 0) {
+      setServiceForm((prev) => ({ ...prev, pujaId: pujasList[0].id }));
+    }
+  };
+
+  const handleAssignPanditService = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!managePandit || !serviceForm.pujaId) return;
+    const token = getClientToken();
+    if (!token) return;
+    await fetch(`${API_BASE_URL}/admin/pandits/${managePandit.id}/services`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(serviceForm),
+    });
+    await openManageServicesAndSlots(managePandit);
+  };
+
+  const handleRemovePanditService = async (serviceId: string) => {
+    if (!managePandit) return;
+    const token = getClientToken();
+    if (!token) return;
+    await fetch(`${API_BASE_URL}/admin/pandits/services/${serviceId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    await openManageServicesAndSlots(managePandit);
+  };
+
+  const handleAddPanditSlot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!managePandit) return;
+    const token = getClientToken();
+    if (!token) return;
+    await fetch(`${API_BASE_URL}/admin/pandits/${managePandit.id}/availability`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(slotForm),
+    });
+    await openManageServicesAndSlots(managePandit);
+  };
+
+  const handleDeletePanditSlot = async (slotId: string) => {
+    if (!managePandit) return;
+    const token = getClientToken();
+    if (!token) return;
+    await fetch(`${API_BASE_URL}/admin/pandits/availability/${slotId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    await openManageServicesAndSlots(managePandit);
+  };
+
   // Rejection Dialog State
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
@@ -658,6 +761,14 @@ export default function AdminPanditsPage() {
                             </button>
 
                             <button
+                              onClick={() => openManageServicesAndSlots(p)}
+                              className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-lg text-[10px] font-bold transition cursor-pointer"
+                              title="Manage Approved Services, Charges & Schedule"
+                            >
+                              Services & Slots
+                            </button>
+
+                            <button
                               onClick={() => handleViewBookings(p)}
                               className="p-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg transition"
                               title="View Pandit Bookings"
@@ -947,6 +1058,154 @@ export default function AdminPanditsPage() {
                 </table>
               </div>
             )}
+          </div>
+        </div>
+      )}
+      {/* Manage Pandit Services, Charges & Availability Modal */}
+      {managePandit && (
+        <div className="fixed inset-0 bg-stone-900/40 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-stone-200 rounded-2xl p-6 max-w-2xl w-full space-y-5 shadow-xl text-xs">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <h3 className="font-bold text-sm text-stone-900">
+                  Services, Charges & Availability — {managePandit.fullName}
+                </h3>
+                <p className="text-[11px] text-stone-500">
+                  Approve eligible pujas, set custom dakshina/travel charges, and manage schedule blocks
+                </p>
+              </div>
+              <button type="button" onClick={() => setManagePandit(null)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Approved Services */}
+            <div className="space-y-3">
+              <h4 className="font-bold text-stone-800">Approved Puja Services ({panditServices.length})</h4>
+              <div className="space-y-2 max-h-40 overflow-y-auto">
+                {panditServices.length === 0 ? (
+                  <p className="text-stone-400">
+                    No explicit service overrides yet (Pandit matches by specializations until assigned).
+                  </p>
+                ) : (
+                  panditServices.map((s) => (
+                    <div key={s.id} className="p-2.5 rounded-xl border border-stone-200 flex items-center justify-between">
+                      <div>
+                        <span className="font-bold text-stone-900">{s.puja?.title}</span>
+                        <span className="text-stone-500 ml-2">
+                          Custom Dakshina: {s.customPrice ? `₹${s.customPrice}` : 'Base'} • Travel: ₹{s.travelCharges ?? 0} • Extra: ₹{s.additionalCharges ?? 0}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePanditService(s.id)}
+                        className="text-rose-700 font-semibold cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <form onSubmit={handleAssignPanditService} className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t">
+                <select
+                  value={serviceForm.pujaId}
+                  onChange={(e) => setServiceForm({ ...serviceForm, pujaId: e.target.value })}
+                  className="col-span-2 px-2.5 py-2 rounded-xl border border-stone-300"
+                >
+                  {allPujasForAssign.map((pu) => (
+                    <option key={pu.id} value={pu.id}>
+                      {pu.title}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  placeholder="Custom ₹"
+                  value={serviceForm.customPrice}
+                  onChange={(e) => setServiceForm({ ...serviceForm, customPrice: e.target.value })}
+                  className="px-2.5 py-2 rounded-xl border border-stone-300"
+                />
+                <input
+                  type="number"
+                  placeholder="Travel ₹"
+                  value={serviceForm.travelCharges}
+                  onChange={(e) => setServiceForm({ ...serviceForm, travelCharges: e.target.value })}
+                  className="px-2.5 py-2 rounded-xl border border-stone-300"
+                />
+                <button type="submit" className="px-3 py-2 bg-amber-600 text-white font-bold rounded-xl cursor-pointer">
+                  Save Service
+                </button>
+              </form>
+            </div>
+
+            {/* Availability Schedule & Booked Slots */}
+            <div className="space-y-3 pt-3 border-t">
+              <h4 className="font-bold text-stone-800">
+                Booked Slots ({panditSchedule.bookedSlots.length}) & Schedule Blocks ({panditSchedule.schedule.length})
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-36 overflow-y-auto">
+                <div className="space-y-1.5">
+                  <p className="font-semibold text-stone-600">Confirmed / Pending Bookings</p>
+                  {panditSchedule.bookedSlots.map((b) => (
+                    <div key={b.id} className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px]">
+                      <strong>#{b.bookingNumber}</strong> • {String(b.pujaDate).split('T')[0]} • {b.pujaTimeSlot}
+                    </div>
+                  ))}
+                </div>
+                <div className="space-y-1.5">
+                  <p className="font-semibold text-stone-600">Availability Blocks</p>
+                  {panditSchedule.schedule.map((sl) => (
+                    <div key={sl.id} className="p-2 rounded-lg bg-stone-50 border border-stone-200 flex items-center justify-between text-[11px]">
+                      <span>
+                        {sl.specificDate ? String(sl.specificDate).split('T')[0] : sl.dayOfWeek} ({sl.startTime}-{sl.endTime}){' '}
+                        <strong>{sl.isBooked ? 'BLOCKED' : 'OPEN'}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePanditSlot(sl.id)}
+                        className="text-rose-700 font-bold cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <form onSubmit={handleAddPanditSlot} className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t">
+                <input
+                  type="date"
+                  value={slotForm.specificDate}
+                  onChange={(e) => setSlotForm({ ...slotForm, specificDate: e.target.value })}
+                  className="px-2.5 py-2 rounded-xl border border-stone-300"
+                />
+                <input
+                  type="time"
+                  value={slotForm.startTime}
+                  onChange={(e) => setSlotForm({ ...slotForm, startTime: e.target.value })}
+                  className="px-2.5 py-2 rounded-xl border border-stone-300"
+                />
+                <input
+                  type="time"
+                  value={slotForm.endTime}
+                  onChange={(e) => setSlotForm({ ...slotForm, endTime: e.target.value })}
+                  className="px-2.5 py-2 rounded-xl border border-stone-300"
+                />
+                <select
+                  value={slotForm.isBooked ? 'BLOCK' : 'OPEN'}
+                  onChange={(e) => setSlotForm({ ...slotForm, isBooked: e.target.value === 'BLOCK' })}
+                  className="px-2.5 py-2 rounded-xl border border-stone-300"
+                >
+                  <option value="BLOCK">Block Unavailable</option>
+                  <option value="OPEN">Open Window</option>
+                </select>
+                <button type="submit" className="px-3 py-2 bg-stone-900 text-white font-bold rounded-xl cursor-pointer">
+                  Add Slot Rule
+                </button>
+              </form>
+            </div>
           </div>
         </div>
       )}

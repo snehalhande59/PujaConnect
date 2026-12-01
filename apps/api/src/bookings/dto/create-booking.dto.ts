@@ -108,4 +108,19 @@ export class CreateBookingDto {
   @ApiPropertyOptional({ example: 101 })
   @IsOptional()
   platformFee?: number;
+
+  @ApiPropertyOptional({ description: 'Selected PujaKit UUID' })
+  @IsOptional()
+  @IsString()
+  pujaKitId?: string;
+
+  @ApiPropertyOptional({ description: 'HoroscopeRecommendationLog UUID if booked from My Horoscope' })
+  @IsOptional()
+  @IsString()
+  recommendationLogId?: string;
+
+  @ApiPropertyOptional({ description: 'Promo coupon code' })
+  @IsOptional()
+  @IsString()
+  couponCode?: string;
 }

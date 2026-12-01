@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { APP_IMAGES } from '../../theme/culturalAssets';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface WalletScreenProps {
   onOpenDrawer?: () => void;
@@ -29,6 +30,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
   selectedCity = 'Pune',
   onBookPuja,
 }) => {
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const headerPaddingTop = Platform.OS === 'android'
     ? (StatusBar.currentHeight || 28) + 8
@@ -66,7 +68,7 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
             resizeMode="contain"
           />
           <View style={styles.balanceInfo}>
-            <Text style={styles.mudraTitle}>Puja Mudra (पूजा मुद्रा)</Text>
+            <Text style={styles.mudraTitle}>{t('wallet_title')}</Text>
             <Text style={styles.mudraBalance}>300</Text>
           </View>
         </View>

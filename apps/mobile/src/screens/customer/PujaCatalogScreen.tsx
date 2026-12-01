@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { Puja, PujaCategory } from '../../types';
 import { api } from '../../api/client';
+import { useLanguage } from '../../context/LanguageContext';
 import { MASTER_CATEGORIES, MASTER_PUJAS } from '../../data/pujaCatalogData';
 
 interface PujaCatalogScreenProps {
@@ -48,6 +49,7 @@ export const PujaCatalogScreen: React.FC<PujaCatalogScreenProps> = ({
   onSelectPuja,
   initialCategory = 'All Pujas',
 }) => {
+  const { t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
   const [categoriesList, setCategoriesList] = useState<PujaCategory[]>(MASTER_CATEGORIES);
@@ -146,8 +148,8 @@ export const PujaCatalogScreen: React.FC<PujaCatalogScreenProps> = ({
               <Ionicons name="shield-checkmark" size={12} color="#B45309" />
               <Text style={styles.marketTagText}>100% Shastric Vidhi</Text>
             </View>
-            <Text style={styles.marketTitle}>Puja Marketplace</Text>
-            <Text style={styles.marketSub}>Book verified Gurukul Pandits & pure temple samagri kits</Text>
+            <Text style={styles.marketTitle}>{t('catalog_title')}</Text>
+            <Text style={styles.marketSub}>{t('home_core_sub')}</Text>
           </View>
           <View style={styles.marketIconCircle}>
             <Ionicons name="flame" size={26} color="#EA580C" />
@@ -159,7 +161,7 @@ export const PujaCatalogScreen: React.FC<PujaCatalogScreenProps> = ({
           <Ionicons name="search" size={18} color="#8C7A70" style={{ marginRight: 8 }} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search by puja name (e.g. Satyanarayan, Griha Pravesh)..."
+            placeholder={t('catalog_search_placeholder')}
             placeholderTextColor="#8C7A70"
             value={searchQuery}
             onChangeText={setSearchQuery}

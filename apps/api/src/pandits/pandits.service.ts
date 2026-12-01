@@ -6,6 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { AvailabilityService } from '../availability/availability.service';
 import { VerificationStatus, Role } from '@prisma/client';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -17,7 +18,10 @@ export class PanditsService {
   private readonly logger = new Logger(PanditsService.name);
   private readonly uploadDir: string;
 
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly availabilityService: AvailabilityService,
+  ) {
     this.uploadDir = path.resolve(process.cwd(), 'uploads', 'pandit-documents');
     if (!fs.existsSync(this.uploadDir)) {
       fs.mkdirSync(this.uploadDir, { recursive: true });
@@ -25,23 +29,22 @@ export class PanditsService {
   }
 
   /**
-   * Public discovery: Browse verified Pandits with filters
+   * Public discovery: Browse verified Pandits with eligibility, location & real slot checks
    */
   async findPublicPandits(params?: {
     city?: string;
     search?: string;
     specialization?: string;
     language?: string;
+    pujaId?: string;
+    date?: string;
+    timeSlot?: string;
   }) {
     const where: any = {
       verificationStatus: VerificationStatus.VERIFIED,
       isAvailable: true,
       user: { isActive: true, isDeleted: false },
     };
-
-    if (params?.city && params.city !== 'All Cities') {
-      where.city = { contains: params.city.trim(), mode: 'insensitive' };
-    }
 
     if (params?.search) {
       where.OR = [
@@ -58,44 +61,200 @@ export class PanditsService {
       where.languages = { has: params.language.trim() };
     }
 
+    // Resolve target puja if pujaId (UUID or slug) is supplied
+    let targetPuja: any = null;
+    if (params?.pujaId) {
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        params.pujaId,
+      );
+      targetPuja = await this.prisma.puja.findFirst({
+        where: isUuid
+          ? { id: params.pujaId, isActive: true, isDeleted: false }
+          : { slug: params.pujaId, isActive: true, isDeleted: false },
+        include: { category: { select: { name: true } } },
+      });
+    }
+
     const pandits = await this.prisma.panditProfile.findMany({
       where,
       include: {
         user: {
           select: { email: true, phoneNumber: true },
         },
+        services: targetPuja
+          ? {
+              where: { pujaId: targetPuja.id },
+            }
+          : {
+              where: { isActive: true, isApproved: true },
+              include: { puja: { select: { id: true, title: true, slug: true } } },
+            },
+        reviewsReceived: {
+          where: { isPublished: true },
+          take: 3,
+          orderBy: { createdAt: 'desc' },
+          include: {
+            customer: {
+              select: {
+                customerProfile: { select: { firstName: true, lastName: true } },
+              },
+            },
+          },
+        },
       },
       orderBy: { averageRating: 'desc' },
     });
 
-    return pandits.map((p) => {
-      // Ensure user object is populated with firstName and lastName so older mobile APKs reading item.user display the real name
-      const nameParts = (p.fullName || '').trim().replace(/^Pt\.\s*/i, '').split(/\s+/);
-      const firstName = nameParts[0] || 'Vedic';
-      const lastName = nameParts.slice(1).join(' ') || 'Purohit';
+    // Check if targetPuja has explicit PanditService mappings
+    const hasExplicitServiceMappings = targetPuja
+      ? pandits.some((p) =>
+          p.services.some((s: any) => s.pujaId === targetPuja.id && s.isActive && s.isApproved),
+        )
+      : false;
 
-      return {
-        id: p.id,
-        fullName: p.fullName,
-        avatarUrl: p.avatarUrl,
-        experienceYears: p.experienceYears,
-        languages: p.languages,
-        specializations: p.specializations,
-        city: p.city,
-        state: p.state,
-        serviceAreas: p.serviceAreas,
-        bio: p.bio,
-        basePrice: p.basePrice,
-        averageRating: p.averageRating,
-        totalReviews: p.totalReviews,
-        verificationStatus: p.verificationStatus,
-        user: {
-          firstName,
-          lastName,
-          email: p.user?.email || null,
-        },
-      };
+    const pujaKeywords = targetPuja
+      ? `${targetPuja.title} ${targetPuja.category?.name || ''}`
+          .toLowerCase()
+          .split(/[^a-z0-9]+/)
+          .filter((w) => w.length > 3 && !['puja', 'pooja', 'katha', 'path', 'with'].includes(w))
+      : [];
+
+    const cityFilter =
+      params?.city && params.city !== 'All Cities' && params.city !== 'All'
+        ? params.city.trim().toLowerCase()
+        : null;
+
+    const eligible = pandits.filter((p) => {
+      // 1. Service / Puja eligibility
+      if (targetPuja) {
+        const ps = p.services.find((s: any) => s.pujaId === targetPuja.id);
+        if (ps && (!ps.isActive || !ps.isApproved)) {
+          return false;
+        }
+        if (hasExplicitServiceMappings) {
+          if (!ps || !ps.isActive || !ps.isApproved) return false;
+        } else if (pujaKeywords.length > 0) {
+          const specText = (p.specializations || []).join(' ').toLowerCase();
+          const bioText = (p.bio || '').toLowerCase();
+          const matchesSpec = pujaKeywords.some(
+            (kw) => specText.includes(kw) || bioText.includes(kw),
+          );
+          // Also allow general Vedic Puja specialists if specializations include "Vedic"
+          const isGeneralVedic =
+            specText.includes('vedic') || specText.includes('all puja') || specText.includes('shanti');
+          if (!matchesSpec && !isGeneralVedic) return false;
+        }
+      }
+
+      // 2. Location / Service Area eligibility
+      if (cityFilter) {
+        const cityMatch = (p.city || '').toLowerCase().includes(cityFilter);
+        const stateMatch = (p.state || '').toLowerCase().includes(cityFilter);
+        const areasMatch = (p.serviceAreas || []).some((area) => {
+          const a = area.toLowerCase();
+          return a.includes(cityFilter) || a.includes('pan india');
+        });
+        if (!cityMatch && !stateMatch && !areasMatch) return false;
+      }
+
+      return true;
     });
+
+    // 3. Date & Slot availability check
+    const results = await Promise.all(
+      eligible.map(async (p) => {
+        const nameParts = (p.fullName || '').trim().replace(/^Pt\.\s*/i, '').split(/\s+/);
+        const firstName = nameParts[0] || 'Vedic';
+        const lastName = nameParts.slice(1).join(' ') || 'Purohit';
+
+        const serviceEntry: any = targetPuja
+          ? p.services.find((s: any) => s.pujaId === targetPuja.id)
+          : null;
+
+        const basePujaFee = targetPuja ? Number(targetPuja.basePrice) : Number(p.basePrice || 0);
+        const panditCustomRate = serviceEntry?.customPrice ? Number(serviceEntry.customPrice) : null;
+        const travelCharges = Number(
+          serviceEntry?.travelCharges ?? (p as any).travelCharges ?? 0,
+        );
+        const additionalCharges = Number(
+          serviceEntry?.additionalCharges ?? (p as any).additionalCharges ?? 0,
+        );
+
+        let dayAvailability: any = null;
+        let isAvailableForRequestedSlot = true;
+        if (params?.date) {
+          dayAvailability = await this.availabilityService
+            .getPanditAvailabilityForDate(p.id, params.date)
+            .catch(() => null);
+          if (dayAvailability) {
+            if (params.timeSlot) {
+              const targetT = this.availabilityService.extractTime24(params.timeSlot);
+              const matchedSlot = dayAvailability.slots.find(
+                (sl: any) =>
+                  sl.label.toLowerCase() === params.timeSlot!.trim().toLowerCase() ||
+                  (targetT && sl.time24 === targetT),
+              );
+              isAvailableForRequestedSlot = matchedSlot
+                ? Boolean(matchedSlot.available)
+                : dayAvailability.availableCount > 0;
+            } else {
+              isAvailableForRequestedSlot = dayAvailability.availableCount > 0;
+            }
+          }
+        }
+
+        return {
+          id: p.id,
+          fullName: p.fullName,
+          avatarUrl: p.avatarUrl,
+          experienceYears: p.experienceYears,
+          languages: p.languages,
+          specializations: p.specializations,
+          city: p.city,
+          state: p.state,
+          serviceAreas: p.serviceAreas,
+          bio: p.bio,
+          basePrice: panditCustomRate ?? Number(p.basePrice || basePujaFee),
+          pujaCharges: basePujaFee,
+          customPujaDakshina: panditCustomRate,
+          travelCharges,
+          additionalCharges,
+          averageRating: Number(p.averageRating || 0),
+          totalReviews: p.totalReviews,
+          verificationStatus: p.verificationStatus,
+          isAvailable: p.isAvailable,
+          isAvailableForRequestedSlot,
+          dayAvailability: dayAvailability
+            ? {
+                date: dayAvailability.date,
+                availableCount: dayAvailability.availableCount,
+                bookedCount: dayAvailability.bookedCount,
+                slots: dayAvailability.slots,
+              }
+            : null,
+          reviews: (p.reviewsReceived || []).map((r: any) => ({
+            id: r.id,
+            rating: r.rating,
+            comment: r.comment,
+            createdAt: r.createdAt,
+            customerName: r.customer?.customerProfile
+              ? `${r.customer.customerProfile.firstName} ${r.customer.customerProfile.lastName || ''}`.trim()
+              : 'Verified Devotee',
+          })),
+          user: {
+            firstName,
+            lastName,
+            email: p.user?.email || null,
+          },
+        };
+      }),
+    );
+
+    if (params?.date && params?.timeSlot) {
+      return results.filter((r) => r.isAvailableForRequestedSlot);
+    }
+
+    return results;
   }
 
   /**

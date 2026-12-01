@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
+import { useLanguage } from '../../context/LanguageContext';
 import {
   generateMonthWeeks,
   getAuspiciousDaysForMonth,
@@ -35,6 +36,7 @@ export const MuhurthScreen: React.FC<MuhurthScreenProps> = ({
   selectedCity = 'Pune',
   onBookDate,
 }) => {
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const headerPaddingTop =
     Platform.OS === 'android'
@@ -395,7 +397,7 @@ export const MuhurthScreen: React.FC<MuhurthScreenProps> = ({
             <View style={styles.listHeaderCard}>
               <Ionicons name="sparkles" size={18} color={colors.gold} style={{ marginRight: 8 }} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.listHeaderTitle}>पुढील ३० दिवसांचे दैनिक शुभ मुहूर्त</Text>
+                <Text style={styles.listHeaderTitle}>{t('muhurth_title')}</Text>
                 <Text style={styles.listHeaderSubtitle}>
                   आजपासून ({todayDate} {today.toLocaleDateString('en-US', { month: 'short' })}) पुढील ३० दिवसांचे लाइव्ह पंचांग
                 </Text>

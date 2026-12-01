@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
+import { useLanguage } from '../../context/LanguageContext';
 
 export interface LanguageOption {
   code: string;
@@ -22,16 +23,12 @@ export const SUPPORTED_LANGUAGES: LanguageOption[] = [
   { code: 'hi', name: 'Hindi', nativeName: 'हिन्दी' },
   { code: 'mr', name: 'Marathi', nativeName: 'मराठी' },
   { code: 'gu', name: 'Gujarati', nativeName: 'ગુજરાતી' },
-  { code: 'sa', name: 'Sanskrit', nativeName: 'संस्कृतम्' },
-  { code: 'te', name: 'Telugu', nativeName: 'తెలుగు' },
-  { code: 'ta', name: 'Tamil', nativeName: 'தமிழ்' },
-  { code: 'bn', name: 'Bengali', nativeName: 'বাংলা' },
 ];
 
 interface LanguageModalProps {
   visible: boolean;
-  selectedLanguage: string;
-  onSelectLanguage: (lang: LanguageOption) => void;
+  selectedLanguage?: string;
+  onSelectLanguage?: (lang: LanguageOption) => void;
   onClose: () => void;
 }
 
@@ -41,6 +38,9 @@ export const LanguageModal: React.FC<LanguageModalProps> = ({
   onSelectLanguage,
   onClose,
 }) => {
+  const { language, setLanguage, t } = useLanguage();
+  const activeVal = selectedLanguage || language;
+
   return (
     <Modal visible={visible} animationType="slide" transparent={true} onRequestClose={onClose}>
       <View style={styles.overlay}>
@@ -48,9 +48,9 @@ export const LanguageModal: React.FC<LanguageModalProps> = ({
           <View style={styles.modalContent}>
             {/* Modal Header */}
             <View style={styles.header}>
-              <View>
-                <Text style={styles.title}>Select Your Sacred Language</Text>
-                <Text style={styles.subtitle}>अपनी भाषा चुनें / तुमची भाषा निवडा</Text>
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                <Text style={styles.title}>{t('lang_modal_title')}</Text>
+                <Text style={styles.subtitle}>{t('lang_modal_sub')}</Text>
               </View>
               <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
                 <Ionicons name="close" size={24} color={colors.textPrimary} />
@@ -63,13 +63,15 @@ export const LanguageModal: React.FC<LanguageModalProps> = ({
               keyExtractor={(item) => item.code}
               renderItem={({ item }) => {
                 const isSelected =
-                  selectedLanguage.toLowerCase() === item.name.toLowerCase() ||
-                  selectedLanguage.toLowerCase() === item.code.toLowerCase();
+                  language === item.code ||
+                  activeVal.toLowerCase() === item.name.toLowerCase() ||
+                  activeVal.toLowerCase() === item.code.toLowerCase();
                 return (
                   <TouchableOpacity
                     style={[styles.langItem, isSelected && styles.langItemSelected]}
-                    onPress={() => {
-                      onSelectLanguage(item);
+                    onPress={async () => {
+                      await setLanguage(item.code);
+                      if (onSelectLanguage) onSelectLanguage(item);
                       onClose();
                     }}
                   >

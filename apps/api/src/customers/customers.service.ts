@@ -10,7 +10,8 @@ export class CustomersService {
       where: { userId },
       include: {
         user: { select: { email: true, phoneNumber: true, createdAt: true } },
-        addresses: true,
+        addresses: { orderBy: { isDefault: 'desc' } },
+        kundali: true,
       },
     });
 
@@ -24,23 +25,61 @@ export class CustomersService {
         },
         include: {
           user: { select: { email: true, phoneNumber: true, createdAt: true } },
-          addresses: true,
+          addresses: { orderBy: { isDefault: 'desc' } },
+          kundali: true,
         },
       });
+    } else if (
+      (!profile.firstName || profile.firstName.trim().toLowerCase() === 'devotee') &&
+      profile.addresses?.[0]?.fullName?.trim()
+    ) {
+      const addrName = profile.addresses[0].fullName.trim();
+      if (addrName.toLowerCase() !== 'devotee' && addrName.toLowerCase() !== 'sacred devotee') {
+        const parts = addrName.split(/\s+/);
+        profile = await this.prisma.customerProfile.update({
+          where: { id: profile.id },
+          data: {
+            firstName: parts[0],
+            lastName: parts.slice(1).join(' '),
+          },
+          include: {
+            user: { select: { email: true, phoneNumber: true, createdAt: true } },
+            addresses: { orderBy: { isDefault: 'desc' } },
+            kundali: true,
+          },
+        });
+      }
     }
 
     return profile;
   }
 
-  async updateProfile(userId: string, data: { firstName?: string; lastName?: string; city?: string; state?: string }) {
+  async updateProfile(
+    userId: string,
+    data: { firstName?: string; lastName?: string; fullName?: string; city?: string; state?: string },
+  ) {
     const profile = await this.getProfile(userId);
+    let nextFirst = data.firstName !== undefined ? data.firstName.trim() : profile.firstName;
+    let nextLast = data.lastName !== undefined ? data.lastName.trim() : profile.lastName;
+
+    if (data.fullName !== undefined && data.fullName.trim()) {
+      const parts = data.fullName.trim().split(/\s+/);
+      nextFirst = parts[0] || nextFirst;
+      nextLast = parts.slice(1).join(' ');
+    }
+
     return this.prisma.customerProfile.update({
       where: { id: profile.id },
       data: {
-        firstName: data.firstName?.trim() || profile.firstName,
-        lastName: data.lastName?.trim() || profile.lastName,
-        city: data.city?.trim() || profile.city,
-        state: data.state?.trim() || profile.state,
+        firstName: nextFirst || profile.firstName,
+        lastName: nextLast ?? profile.lastName,
+        city: data.city !== undefined ? (data.city.trim() || null) : profile.city,
+        state: data.state !== undefined ? (data.state.trim() || null) : profile.state,
+      },
+      include: {
+        user: { select: { email: true, phoneNumber: true, createdAt: true } },
+        addresses: { orderBy: { isDefault: 'desc' } },
+        kundali: true,
       },
     });
   }

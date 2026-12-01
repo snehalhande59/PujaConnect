@@ -629,6 +629,7 @@ export class AdminService {
         orderBy: { createdAt: 'desc' },
         include: {
           user: { select: { email: true, phoneNumber: true, createdAt: true, updatedAt: true, isActive: true } },
+          addresses: { orderBy: { isDefault: 'desc' }, take: 1, select: { fullName: true, city: true } },
           _count: { select: { bookings: true } },
         },
       }),
@@ -731,7 +732,7 @@ export class AdminService {
       }
     }
 
-    const recentCustomers = recentCustomersRaw.map((c) => {
+    const recentCustomers = recentCustomersRaw.map((c: any) => {
       const login =
         (c.user?.email && loginMap.get(c.user.email)) ||
         (c.user?.phoneNumber && loginMap.get(c.user.phoneNumber)) ||
@@ -740,8 +741,21 @@ export class AdminService {
       const fallbackTime = c.user?.updatedAt || c.user?.createdAt || c.createdAt;
       const fallbackMethod = c.user?.phoneNumber ? 'MOBILE_OTP' : 'EMAIL_OTP';
 
+      const addrFullName = c.addresses?.[0]?.fullName?.trim();
+      const rawFirst = (c.firstName || '').trim();
+      const isDefaultDevotee = !rawFirst || rawFirst.toLowerCase() === 'devotee';
+      let resolvedFirst = rawFirst || 'Devotee';
+      let resolvedLast = (c.lastName || '').trim();
+      if (isDefaultDevotee && addrFullName && addrFullName.toLowerCase() !== 'devotee') {
+        const parts = addrFullName.split(/\s+/);
+        resolvedFirst = parts[0] || 'Devotee';
+        resolvedLast = parts.slice(1).join(' ');
+      }
+
       return {
         ...c,
+        firstName: resolvedFirst,
+        lastName: resolvedLast,
         lastLoginAt: login ? login.lastLoginAt : fallbackTime,
         lastLoginMethod: login ? login.method : fallbackMethod,
       };
@@ -1192,6 +1206,10 @@ export class AdminService {
             include: { user: { select: { email: true, phoneNumber: true } } },
           },
           puja: true,
+          pujaKit: true,
+          recommendationLog: {
+            include: { rule: { select: { id: true, title: true, planet: true, conditionType: true } } },
+          },
           payments: { orderBy: { createdAt: 'desc' } },
         },
       }),
@@ -1599,7 +1617,10 @@ export class AdminService {
         skip,
         take: limit,
         orderBy: { createdAt: 'desc' },
-        include: { category: true },
+        include: {
+          category: true,
+          kits: { orderBy: { sortOrder: 'asc' } },
+        },
       }),
     ]);
 
@@ -2501,10 +2522,288 @@ export class AdminService {
    * Update an existing Puja
    */
   async updatePuja(id: string, data: any) {
+    const updates: any = {};
+    if (data.title !== undefined) updates.title = String(data.title).trim();
+    if (data.description !== undefined) updates.description = String(data.description);
+    if (data.vidhi !== undefined) updates.vidhi = data.vidhi ? String(data.vidhi) : null;
+    if (Array.isArray(data.benefits)) updates.benefits = data.benefits;
+    if (Array.isArray(data.availableLocations)) updates.availableLocations = data.availableLocations;
+    if (Array.isArray(data.requiredSamagri)) updates.requiredSamagri = data.requiredSamagri;
+    if (Array.isArray(data.languages)) updates.languages = data.languages;
+    if (data.basePrice !== undefined) updates.basePrice = new Prisma.Decimal(data.basePrice);
+    if (data.samagriPrice !== undefined) updates.samagriPrice = new Prisma.Decimal(data.samagriPrice);
+    if (data.durationMinutes !== undefined) updates.durationMinutes = Number(data.durationMinutes);
+    if (data.isActive !== undefined) updates.isActive = Boolean(data.isActive);
+    if (data.categoryId !== undefined) updates.categoryId = data.categoryId;
+
     return this.prisma.puja.update({
       where: { id },
-      data,
+      data: updates,
+      include: { category: true, kits: { orderBy: { sortOrder: 'asc' } } },
     });
+  }
+
+  // ==========================================
+  // PUJA KITS MANAGEMENT
+  // ==========================================
+
+  async upsertPujaKit(pujaId: string, data: any) {
+    const kitType = (data.kitType || 'BASIC').toUpperCase();
+    const sortOrder = kitType === 'NONE' ? 0 : kitType === 'BASIC' ? 1 : 2;
+    return this.prisma.pujaKit.upsert({
+      where: {
+        pujaId_kitType: {
+          pujaId,
+          kitType: kitType as any,
+        },
+      },
+      update: {
+        name: data.name,
+        description: data.description ?? null,
+        price: new Prisma.Decimal(data.price ?? 0),
+        includedItems: data.includedItems ?? [],
+        isAvailable: data.isAvailable !== undefined ? Boolean(data.isAvailable) : true,
+        isActive: data.isActive !== undefined ? Boolean(data.isActive) : true,
+        sortOrder,
+      },
+      create: {
+        pujaId,
+        kitType: kitType as any,
+        name: data.name,
+        description: data.description ?? null,
+        price: new Prisma.Decimal(data.price ?? 0),
+        includedItems: data.includedItems ?? [],
+        isAvailable: data.isAvailable !== undefined ? Boolean(data.isAvailable) : true,
+        isActive: data.isActive !== undefined ? Boolean(data.isActive) : true,
+        sortOrder,
+      },
+    });
+  }
+
+  async deletePujaKit(kitId: string) {
+    await this.prisma.pujaKit.delete({ where: { id: kitId } });
+    return { success: true };
+  }
+
+  // ==========================================
+  // PANDIT SERVICES & AVAILABILITY MANAGEMENT
+  // ==========================================
+
+  async getPanditServices(panditProfileId: string) {
+    return this.prisma.panditService.findMany({
+      where: { panditProfileId },
+      include: { puja: { include: { category: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async upsertPanditService(panditProfileId: string, data: any) {
+    return this.prisma.panditService.upsert({
+      where: {
+        panditProfileId_pujaId: {
+          panditProfileId,
+          pujaId: data.pujaId,
+        },
+      },
+      update: {
+        customPrice:
+          data.customPrice !== undefined && data.customPrice !== null && data.customPrice !== ''
+            ? new Prisma.Decimal(data.customPrice)
+            : null,
+        travelCharges:
+          data.travelCharges !== undefined && data.travelCharges !== null && data.travelCharges !== ''
+            ? new Prisma.Decimal(data.travelCharges)
+            : null,
+        additionalCharges:
+          data.additionalCharges !== undefined &&
+          data.additionalCharges !== null &&
+          data.additionalCharges !== ''
+            ? new Prisma.Decimal(data.additionalCharges)
+            : null,
+        isApproved: data.isApproved !== undefined ? Boolean(data.isApproved) : true,
+        isActive: data.isActive !== undefined ? Boolean(data.isActive) : true,
+      },
+      create: {
+        panditProfileId,
+        pujaId: data.pujaId,
+        customPrice:
+          data.customPrice !== undefined && data.customPrice !== null && data.customPrice !== ''
+            ? new Prisma.Decimal(data.customPrice)
+            : null,
+        travelCharges:
+          data.travelCharges !== undefined && data.travelCharges !== null && data.travelCharges !== ''
+            ? new Prisma.Decimal(data.travelCharges)
+            : null,
+        additionalCharges:
+          data.additionalCharges !== undefined &&
+          data.additionalCharges !== null &&
+          data.additionalCharges !== ''
+            ? new Prisma.Decimal(data.additionalCharges)
+            : null,
+        isApproved: data.isApproved !== undefined ? Boolean(data.isApproved) : true,
+        isActive: data.isActive !== undefined ? Boolean(data.isActive) : true,
+      },
+      include: { puja: true },
+    });
+  }
+
+  async deletePanditService(serviceId: string) {
+    await this.prisma.panditService.delete({ where: { id: serviceId } });
+    return { success: true };
+  }
+
+  async getPanditAvailability(panditProfileId: string) {
+    const [schedule, bookings] = await Promise.all([
+      this.prisma.availability.findMany({
+        where: { panditProfileId },
+        orderBy: [{ specificDate: 'asc' }, { startTime: 'asc' }],
+      }),
+      this.prisma.booking.findMany({
+        where: {
+          panditProfileId,
+          status: { in: ['PENDING', 'ACCEPTED', 'CONFIRMED', 'IN_PROGRESS'] },
+        },
+        include: {
+          puja: { select: { title: true } },
+          customerProfile: { select: { firstName: true, lastName: true } },
+        },
+        orderBy: { pujaDate: 'asc' },
+      }),
+    ]);
+    return { schedule, bookedSlots: bookings };
+  }
+
+  async upsertPanditAvailability(panditProfileId: string, data: any) {
+    const specificDate = data.specificDate
+      ? new Date(`${String(data.specificDate).split('T')[0]}T00:00:00.000Z`)
+      : null;
+    return this.prisma.availability.create({
+      data: {
+        panditProfileId,
+        specificDate,
+        dayOfWeek: data.dayOfWeek || null,
+        startTime: data.startTime || '06:00',
+        endTime: data.endTime || '21:00',
+        isBooked: Boolean(data.isBooked),
+        isRecurring: Boolean(data.isRecurring && data.dayOfWeek),
+      },
+    });
+  }
+
+  async deletePanditAvailability(slotId: string) {
+    await this.prisma.availability.delete({ where: { id: slotId } });
+    return { success: true };
+  }
+
+  // ==========================================
+  // HOROSCOPE RECOMMENDATION RULES & ANALYTICS
+  // ==========================================
+
+  async getHoroscopeRules() {
+    return this.prisma.horoscopeRecommendationRule.findMany({
+      include: {
+        puja: { select: { id: true, title: true, slug: true, basePrice: true } },
+        _count: { select: { logs: true } },
+      },
+      orderBy: [{ priority: 'asc' }, { createdAt: 'desc' }],
+    });
+  }
+
+  async createHoroscopeRule(data: any) {
+    return this.prisma.horoscopeRecommendationRule.create({
+      data: {
+        title: String(data.title || '').trim(),
+        planet: String(data.planet || 'SHUKRA').toUpperCase(),
+        conditionType: String(data.conditionType || 'AFFLICTED').toUpperCase(),
+        conditionConfig: data.conditionConfig || {},
+        pujaId: data.pujaId,
+        reasonTemplate: String(data.reasonTemplate || '').trim(),
+        astrologicalExplanation: String(data.astrologicalExplanation || '').trim(),
+        traditionalBenefits: Array.isArray(data.traditionalBenefits)
+          ? data.traditionalBenefits
+          : [],
+        priority: Number(data.priority) || 10,
+        isActive: data.isActive !== undefined ? Boolean(data.isActive) : true,
+      },
+      include: { puja: { select: { id: true, title: true, slug: true, basePrice: true } } },
+    });
+  }
+
+  async updateHoroscopeRule(id: string, data: any) {
+    const updates: any = {};
+    if (data.title !== undefined) updates.title = String(data.title).trim();
+    if (data.planet !== undefined) updates.planet = String(data.planet).toUpperCase();
+    if (data.conditionType !== undefined) updates.conditionType = String(data.conditionType).toUpperCase();
+    if (data.conditionConfig !== undefined) updates.conditionConfig = data.conditionConfig;
+    if (data.pujaId !== undefined) updates.pujaId = data.pujaId;
+    if (data.reasonTemplate !== undefined) updates.reasonTemplate = String(data.reasonTemplate).trim();
+    if (data.astrologicalExplanation !== undefined) updates.astrologicalExplanation = String(data.astrologicalExplanation).trim();
+    if (Array.isArray(data.traditionalBenefits)) updates.traditionalBenefits = data.traditionalBenefits;
+    if (data.priority !== undefined) updates.priority = Number(data.priority);
+    if (data.isActive !== undefined) updates.isActive = Boolean(data.isActive);
+
+    return this.prisma.horoscopeRecommendationRule.update({
+      where: { id },
+      data: updates,
+      include: { puja: { select: { id: true, title: true, slug: true, basePrice: true } } },
+    });
+  }
+
+  async deleteHoroscopeRule(id: string) {
+    await this.prisma.horoscopeRecommendationRule.delete({ where: { id } });
+    return { success: true };
+  }
+
+  async getHoroscopeAnalytics() {
+    const [totalGenerated, totalSelected, totalBooked, totalCustomersWithKundali, recentLogs, groupedByPuja] =
+      await Promise.all([
+        this.prisma.horoscopeRecommendationLog.count(),
+        this.prisma.horoscopeRecommendationLog.count({
+          where: { status: { in: ['SELECTED', 'BOOKED'] } },
+        }),
+        this.prisma.horoscopeRecommendationLog.count({
+          where: { status: 'BOOKED' },
+        }),
+        this.prisma.customerKundali.count({ where: { isComplete: true } }),
+        this.prisma.horoscopeRecommendationLog.findMany({
+          take: 25,
+          orderBy: { createdAt: 'desc' },
+          include: {
+            customerProfile: {
+              select: {
+                firstName: true,
+                lastName: true,
+                user: { select: { email: true } },
+              },
+            },
+            puja: { select: { title: true, basePrice: true } },
+            rule: { select: { title: true, planet: true, conditionType: true } },
+            booking: { select: { bookingNumber: true, totalAmount: true, status: true } },
+          },
+        }),
+        this.prisma.horoscopeRecommendationLog.groupBy({
+          by: ['pujaId', 'status'],
+          _count: { id: true },
+        }),
+      ]);
+
+    const conversionRate =
+      totalGenerated > 0 ? Number(((totalBooked / totalGenerated) * 100).toFixed(1)) : 0;
+    const selectionRate =
+      totalGenerated > 0 ? Number(((totalSelected / totalGenerated) * 100).toFixed(1)) : 0;
+
+    return {
+      summary: {
+        totalCustomersWithKundali,
+        totalGenerated,
+        totalSelected,
+        totalBooked,
+        selectionRate,
+        conversionRate,
+      },
+      groupedByPuja,
+      recentLogs,
+    };
   }
 
   /**

@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
+import { useLanguage } from '../../context/LanguageContext';
 import { APP_IMAGES, FEED_POSTS, FeedPost } from '../../theme/culturalAssets';
 
 interface FeedScreenProps {
@@ -28,6 +29,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   onSelectCity,
   selectedCity = 'Pune',
 }) => {
+  const { t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [posts, setPosts] = useState<FeedPost[]>(FEED_POSTS);
   const [likedPosts, setLikedPosts] = useState<{ [id: string]: boolean }>({});
@@ -74,7 +76,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
             <Ionicons name="search" size={18} color="#8C7A70" style={{ marginRight: 8 }} />
             <TextInput
               style={styles.searchInput}
-              placeholder="Search Puja"
+              placeholder={t('feed_title')}
               placeholderTextColor="#8C7A70"
               value={searchQuery}
               onChangeText={setSearchQuery}

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
+import { AvailabilityService } from '../availability/availability.service';
 import { BookingStatus, VerificationStatus, Role, PaymentMethod, PaymentStatus } from '@prisma/client';
 import { CreateBookingDto } from './dto/create-booking.dto';
 
@@ -14,7 +15,165 @@ export class BookingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly availabilityService: AvailabilityService,
   ) {}
+
+  private async resolvePuja(pujaIdOrSlug: string) {
+    const isPujaUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      pujaIdOrSlug || '',
+    );
+    let puja: any = null;
+    if (isPujaUuid) {
+      puja = await this.prisma.puja.findUnique({
+        where: { id: pujaIdOrSlug },
+        include: { kits: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } } },
+      });
+    }
+    if (!puja && pujaIdOrSlug) {
+      puja = await this.prisma.puja.findFirst({
+        where: {
+          isActive: true,
+          isDeleted: false,
+          OR: [
+            { slug: pujaIdOrSlug },
+            { slug: { contains: pujaIdOrSlug } },
+            { title: { contains: pujaIdOrSlug, mode: 'insensitive' } },
+          ],
+        },
+        include: { kits: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } } },
+      });
+    }
+    if (!puja) {
+      throw new NotFoundException(`Puja service '${pujaIdOrSlug}' not found or inactive.`);
+    }
+    return puja;
+  }
+
+  /**
+   * Authoritative backend price breakdown (avoids duplicate charges)
+   */
+  async previewBookingPrice(params: {
+    pujaId: string;
+    panditProfileId?: string;
+    pujaKitId?: string;
+    includeSamagri?: boolean;
+    couponCode?: string;
+  }) {
+    const puja = await this.resolvePuja(params.pujaId);
+
+    let pandit: any = null;
+    let panditService: any = null;
+    if (params.panditProfileId) {
+      const isPanditUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        params.panditProfileId,
+      );
+      pandit = isPanditUuid
+        ? await this.prisma.panditProfile.findUnique({
+            where: { id: params.panditProfileId },
+            include: { user: true },
+          })
+        : await this.prisma.panditProfile.findFirst({
+            where: { fullName: { equals: params.panditProfileId.trim(), mode: 'insensitive' } },
+            include: { user: true },
+          });
+      if (pandit) {
+        panditService = await this.prisma.panditService.findUnique({
+          where: {
+            panditProfileId_pujaId: {
+              panditProfileId: pandit.id,
+              pujaId: puja.id,
+            },
+          },
+        });
+      }
+    }
+
+    let selectedKit: any = null;
+    if (params.pujaKitId) {
+      selectedKit = await this.prisma.pujaKit.findUnique({ where: { id: params.pujaKitId } });
+      if (!selectedKit || selectedKit.pujaId !== puja.id || !selectedKit.isActive || !selectedKit.isAvailable) {
+        throw new BadRequestException('Selected puja kit is not available for this puja.');
+      }
+    }
+
+    const pujaBaseCharges = Number(puja.basePrice);
+    const panditCustom = panditService?.customPrice ? Number(panditService.customPrice) : null;
+    // Avoid duplicate charge: if Pandit custom rate is greater than puja base charge, only difference is added as custom dakshina; if lower/equal, base covers ceremony
+    const panditDakshina =
+      panditCustom !== null && panditCustom > pujaBaseCharges ? panditCustom - pujaBaseCharges : 0;
+
+    const kitCharges = selectedKit
+      ? Number(selectedKit.price)
+      : params.includeSamagri
+      ? Number(puja.samagriPrice || 0)
+      : 0;
+    const travelCharges = Number(panditService?.travelCharges ?? pandit?.travelCharges ?? 0);
+    const additionalCharges = Number(
+      panditService?.additionalCharges ?? pandit?.additionalCharges ?? 0,
+    );
+    const platformFee = 99;
+
+    const subtotal =
+      pujaBaseCharges +
+      panditDakshina +
+      kitCharges +
+      travelCharges +
+      additionalCharges +
+      platformFee;
+
+    let discountAmount = 0;
+    let appliedCoupon: string | null = null;
+    if (params.couponCode && params.couponCode.trim()) {
+      const now = new Date();
+      const coupon = await this.prisma.coupon.findFirst({
+        where: {
+          code: params.couponCode.trim().toUpperCase(),
+          isActive: true,
+          validFrom: { lte: now },
+          validUntil: { gte: now },
+        },
+      });
+      if (coupon) {
+        const minSpend = coupon.minSpend ? Number(coupon.minSpend) : 0;
+        if (subtotal >= minSpend) {
+          if (coupon.discountAmount) {
+            discountAmount = Number(coupon.discountAmount);
+          } else if (coupon.discountPct) {
+            discountAmount = Math.round((subtotal * Number(coupon.discountPct)) / 100);
+            if (coupon.maxDiscount) {
+              discountAmount = Math.min(discountAmount, Number(coupon.maxDiscount));
+            }
+          }
+          appliedCoupon = coupon.code;
+        }
+      }
+    }
+
+    const finalPayableAmount = Math.max(0, subtotal - discountAmount);
+
+    return {
+      pujaId: puja.id,
+      pujaTitle: puja.title,
+      panditId: pandit?.id || null,
+      panditName: pandit?.fullName || null,
+      panditListedDakshina: panditCustom ?? Number(pandit?.basePrice ?? pujaBaseCharges),
+      pujaKitId: selectedKit?.id || null,
+      kitName: selectedKit
+        ? selectedKit.name
+        : params.includeSamagri
+        ? `${puja.title} Samagri Kit`
+        : 'Without Samagri',
+      pujaBaseCharges,
+      panditDakshina,
+      kitCharges,
+      travelCharges,
+      additionalCharges,
+      platformFee,
+      discountAmount,
+      appliedCoupon,
+      finalPayableAmount,
+    };
+  }
 
   /**
    * Helper to extract userId from Bearer token
@@ -104,39 +263,10 @@ export class BookingsService {
       customerProfile = newCustomerUser.customerProfile;
     }
 
-    // 2. Resolve Puja (by UUID, slug, title, or fallback)
-    let puja: any = null;
-    const isPujaUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(dto.pujaId);
+    // 2. Resolve Puja & Authoritative Pricing
+    const puja = await this.resolvePuja(dto.pujaId);
 
-    if (isPujaUuid) {
-      puja = await this.prisma.puja.findUnique({ where: { id: dto.pujaId } });
-    }
-
-    if (!puja) {
-      // Search by slug or title
-      puja = await this.prisma.puja.findFirst({
-        where: {
-          OR: [
-            { slug: dto.pujaId },
-            { slug: { contains: dto.pujaId } },
-            { title: { contains: dto.pujaId, mode: 'insensitive' } },
-          ],
-        },
-      });
-    }
-
-    if (!puja) {
-      // Fallback to first active puja
-      puja = await this.prisma.puja.findFirst({
-        where: { isActive: true, isDeleted: false },
-      });
-    }
-
-    if (!puja) {
-      throw new NotFoundException('No active Puja service available.');
-    }
-
-    // 3. Resolve Pandit: Customer selects a Pandit or falls back to verified Pandit
+    // 3. Resolve Selected Pandit (Strict verification; fallback only if panditProfileId omitted)
     let pandit: any = null;
     if (dto.panditProfileId) {
       const isPanditUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(dto.panditProfileId);
@@ -147,7 +277,6 @@ export class BookingsService {
           include: { user: true },
         });
       } else {
-        // Find by exact name if text passed
         pandit = await this.prisma.panditProfile.findFirst({
           where: {
             fullName: { equals: dto.panditProfileId.trim(), mode: 'insensitive' },
@@ -156,126 +285,134 @@ export class BookingsService {
           include: { user: true },
         });
       }
-    }
 
-    if (!pandit || !pandit.user?.isActive || pandit.user?.isDeleted || pandit.verificationStatus !== VerificationStatus.VERIFIED) {
-      // Graceful fallback to the first active verified Pandit in the platform
-      pandit = await this.prisma.panditProfile.findFirst({
-        where: {
-          verificationStatus: VerificationStatus.VERIFIED,
-          user: { isActive: true, isDeleted: false },
-        },
-        include: { user: true },
-      });
-    }
-
-    if (!pandit) {
-      pandit = await this.prisma.panditProfile.findFirst({
-        include: { user: true },
-      });
-    }
-
-    if (!pandit) {
-      throw new BadRequestException('No Pandit scholar is currently registered in the platform.');
-    }
-
-    // Parse booking date
-    let parsedDate: Date;
-    try {
-      const parsed = new Date(dto.pujaDate);
-      parsedDate = isNaN(parsed.getTime()) ? new Date() : parsed;
-    } catch {
-      parsedDate = new Date();
-    }
-
-    // Prevent double booking conflict: if selected Pandit already has this slot, auto-assign another verified Pandit
-    const conflictingBooking = await this.prisma.booking.findFirst({
-      where: {
-        panditProfileId: pandit.id,
-        pujaDate: parsedDate,
-        pujaTimeSlot: dto.pujaTimeSlot,
-        status: { in: [BookingStatus.CONFIRMED, BookingStatus.ACCEPTED, BookingStatus.PENDING] },
-      },
-    });
-
-    if (conflictingBooking) {
-      const altPandit = await this.prisma.panditProfile.findFirst({
-        where: {
-          id: { not: pandit.id },
-          verificationStatus: VerificationStatus.VERIFIED,
-          user: { isActive: true, isDeleted: false },
-        },
-        include: { user: true },
-      });
-      if (altPandit) {
-        pandit = altPandit;
+      if (!pandit || !pandit.user?.isActive || pandit.user?.isDeleted || pandit.verificationStatus !== VerificationStatus.VERIFIED) {
+        throw new BadRequestException('Selected Pandit is not verified or currently inactive.');
       }
+    } else {
+      pandit = await this.prisma.panditProfile.findFirst({
+        where: {
+          verificationStatus: VerificationStatus.VERIFIED,
+          isAvailable: true,
+          user: { isActive: true, isDeleted: false },
+        },
+        include: { user: true },
+      });
     }
 
-    // 4. Calculate fees & parse amounts
-    const pujaFee = Number(puja.basePrice);
-    const samagriFee = dto.includeSamagri ? Number(puja.samagriPrice) : 0;
-    const platformFee = 99;
-    const calculatedTotal = pujaFee + samagriFee + platformFee;
-    const totalAmount = dto.totalAmount ? Number(dto.totalAmount) : calculatedTotal;
+    if (!pandit) {
+      throw new BadRequestException('No verified active Pandit is currently available.');
+    }
+
+    // Parse booking date strictly into YYYY-MM-DD UTC date
+    const parsedDate = this.availabilityService.parseDateOnly(dto.pujaDate);
+
+    // 4. Authoritative backend pricing breakdown (prevents duplicate charges)
+    const pricing = await this.previewBookingPrice({
+      pujaId: puja.id,
+      panditProfileId: pandit.id,
+      pujaKitId: dto.pujaKitId,
+      includeSamagri: dto.includeSamagri,
+      couponCode: dto.couponCode,
+    });
 
     const bookingNumber = `DS-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
 
     const isPaid = dto.paymentStatus === 'PAID' || Boolean(dto.transactionId);
     const bookingStatus = isPaid ? BookingStatus.CONFIRMED : BookingStatus.PENDING;
 
-    // 5. Create Booking in database (Do NOT include statusHistory in nested create to prevent missing table failure)
-    const booking = await this.prisma.booking.create({
-      data: {
-        bookingNumber,
-        customerProfileId: customerProfile.id,
-        panditProfileId: pandit.id,
-        pujaId: puja.id,
-        pujaDate: parsedDate,
-        pujaTimeSlot: dto.pujaTimeSlot,
-        pujaLanguage: dto.pujaLanguage,
-        venueAddress: dto.venueAddress.trim(),
-        city: dto.city.trim(),
-        pincode: dto.pincode.trim(),
-        includeSamagri: Boolean(dto.includeSamagri),
-        pujaFee,
-        samagriFee,
-        platformFee,
-        totalAmount,
-        status: bookingStatus,
-        specialInstructions: dto.specialInstructions?.trim() || null,
-        bookingItems: {
-          create: [
-            {
-              itemType: 'PUJA',
-              name: puja.title,
-              quantity: 1,
-              unitPrice: pujaFee,
-              totalPrice: pujaFee,
+    // 5. Transactional creation with strict slot locking & conflict check (prevents double booking)
+    const booking = await this.prisma.$transaction(async (tx) => {
+      // Lock per Pandit+Date using PostgreSQL transaction-scoped advisory lock
+      const lockKey = `${pandit.id}:${dto.pujaDate.split('T')[0]}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+
+      // Re-verify availability right inside transaction before insert
+      await this.availabilityService.assertSlotAvailable(
+        tx,
+        pandit.id,
+        parsedDate,
+        dto.pujaTimeSlot,
+      );
+
+      const created = await tx.booking.create({
+        data: {
+          bookingNumber,
+          customerProfileId: customerProfile.id,
+          panditProfileId: pandit.id,
+          pujaId: puja.id,
+          pujaKitId: pricing.pujaKitId,
+          kitName: pricing.kitName,
+          pujaDate: parsedDate,
+          pujaTimeSlot: dto.pujaTimeSlot,
+          pujaLanguage: dto.pujaLanguage,
+          venueAddress: dto.venueAddress.trim(),
+          city: dto.city.trim(),
+          pincode: dto.pincode.trim(),
+          includeSamagri: Boolean(dto.includeSamagri || pricing.kitCharges > 0),
+          pujaFee: pricing.pujaBaseCharges,
+          panditDakshina: pricing.panditDakshina,
+          samagriFee: pricing.kitCharges,
+          travelCharges: pricing.travelCharges,
+          additionalCharges: pricing.additionalCharges,
+          platformFee: pricing.platformFee,
+          discountAmount: pricing.discountAmount,
+          totalAmount: pricing.finalPayableAmount,
+          status: bookingStatus,
+          specialInstructions: dto.specialInstructions?.trim() || null,
+          recommendationLogId: dto.recommendationLogId || null,
+          bookingItems: {
+            create: [
+              {
+                itemType: 'PUJA',
+                name: puja.title,
+                quantity: 1,
+                unitPrice: pricing.pujaBaseCharges,
+                totalPrice: pricing.pujaBaseCharges,
+              },
+              ...(pricing.kitCharges > 0
+                ? [
+                    {
+                      itemType: 'SAMAGRI_KIT',
+                      name: pricing.kitName,
+                      quantity: 1,
+                      unitPrice: pricing.kitCharges,
+                      totalPrice: pricing.kitCharges,
+                    },
+                  ]
+                : []),
+            ],
+          },
+        },
+        include: {
+          puja: true,
+          pujaKit: true,
+          panditProfile: {
+            include: { user: true },
+          },
+          customerProfile: {
+            include: { user: true },
+          },
+        },
+      });
+
+      if (dto.recommendationLogId) {
+        const recLog = await tx.horoscopeRecommendationLog.findUnique({
+          where: { id: dto.recommendationLogId },
+        });
+        if (recLog && recLog.customerProfileId === customerProfile.id) {
+          await tx.horoscopeRecommendationLog.update({
+            where: { id: recLog.id },
+            data: {
+              status: 'BOOKED',
+              bookedAt: new Date(),
+              bookingId: created.id,
             },
-            ...(dto.includeSamagri
-              ? [
-                  {
-                    itemType: 'SAMAGRI_KIT',
-                    name: `${puja.title} - Complete Samagri Kit`,
-                    quantity: 1,
-                    unitPrice: samagriFee,
-                    totalPrice: samagriFee,
-                  },
-                ]
-              : []),
-          ],
-        },
-      },
-      include: {
-        puja: true,
-        panditProfile: {
-          include: { user: true },
-        },
-        customerProfile: {
-          include: { user: true },
-        },
-      },
+          });
+        }
+      }
+
+      return created;
     });
 
     // Record audit trail in separate try/catch if table exists
@@ -301,7 +438,7 @@ export class BookingsService {
           data: {
             paymentNumber: `PAY-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`,
             bookingId: booking.id,
-            amount: totalAmount,
+            amount: pricing.finalPayableAmount,
             currency: 'INR',
             paymentMethod: dto.paymentMethod === 'CASH' ? PaymentMethod.CASH : PaymentMethod.RAZORPAY,
             paymentStatus: PaymentStatus.SUCCESS,

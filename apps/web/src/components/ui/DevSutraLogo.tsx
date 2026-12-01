@@ -194,7 +194,7 @@ export default function DevSutraLogo({
         </span>
         {showTagline && (
           <span
-            className="font-sans font-medium tracking-wider uppercase mt-1 leading-tight"
+            className="hidden sm:inline font-sans font-medium tracking-wider uppercase mt-1 leading-tight"
             style={{
               fontSize: size === 'xl' ? '0.68rem' : size === 'lg' ? '0.62rem' : '0.58rem',
               color: subtextColor,

@@ -61,6 +61,7 @@ const navSections: NavSection[] = [
   {
     title: 'Vedic Operations',
     items: [
+      { name: 'Horoscope & Rules', href: '/admin/horoscope', icon: Sparkles },
       { name: 'Pandit Verification', href: '/admin/pandits', icon: ShieldCheck, showBadge: true },
       { name: 'Schedule & Calendar', href: '/admin/calendar', icon: CalendarDays },
       { name: 'Customer Directory', href: '/admin/customers', icon: Users },

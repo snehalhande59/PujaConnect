@@ -4,8 +4,8 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Navbar from '@/components/navbar/Navbar';
 import Footer from '@/components/layout/Footer';
-import { getSavedUserProfile, getClientToken, AuthUser } from '@/lib/auth';
-import { User, MapPin, Mail, Phone, Save, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
+import { getSavedUserProfile, getClientToken, saveClientSession, AuthUser } from '@/lib/auth';
+import { User, MapPin, Mail, Phone, Save, Loader2, CheckCircle, AlertCircle, Compass } from 'lucide-react';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://pujaconnect-api-he9b.onrender.com/api/v1';
 
@@ -25,6 +25,10 @@ export default function CustomerProfilePage() {
     state: 'Maharashtra',
     addressLine1: '',
     pincode: '',
+    birthDate: '',
+    birthTime: '',
+    birthPlace: '',
+    gender: 'Male',
   });
 
   useEffect(() => {
@@ -62,6 +66,12 @@ export default function CustomerProfilePage() {
               state: primaryAddr?.state || customer.state || 'Maharashtra',
               addressLine1: primaryAddr?.addressLine1 || '',
               pincode: primaryAddr?.pincode || customer.pincode || '',
+              birthDate: customer.kundali?.birthDate
+                ? String(customer.kundali.birthDate).split('T')[0]
+                : '',
+              birthTime: customer.kundali?.birthTime || '',
+              birthPlace: customer.kundali?.birthPlace || customer.city || '',
+              gender: customer.kundali?.gender || 'Male',
             });
           }
         })
@@ -96,7 +106,42 @@ export default function CustomerProfilePage() {
       });
 
       if (res.ok) {
-        setMessage({ type: 'success', text: 'Devotee profile updated successfully!' });
+        if (user) {
+          const updatedUser: AuthUser = {
+            ...user,
+            firstName: form.firstName.trim() || user.firstName,
+            lastName: form.lastName.trim(),
+          };
+          setUser(updatedUser);
+          saveClientSession(token, updatedUser);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new Event('devsutra-profile-updated'));
+          }
+        }
+        if (form.birthDate && form.birthTime && form.birthPlace.trim()) {
+          const birthRes = await fetch(`${API_BASE_URL}/customers/me/birth-details`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              birthDate: form.birthDate,
+              birthTime: form.birthTime,
+              birthPlace: form.birthPlace.trim(),
+              gender: form.gender,
+            }),
+          });
+          if (!birthRes.ok) {
+            const bErr = await birthRes.json().catch(() => ({}));
+            setMessage({
+              type: 'error',
+              text: bErr.message || 'Profile saved, but birth details could not be updated.',
+            });
+            return;
+          }
+        }
+        setMessage({ type: 'success', text: 'Devotee profile & Kundali birth details updated successfully!' });
       } else {
         const err = await res.json().catch(() => ({}));
         setMessage({ type: 'error', text: err.message || 'Failed to update profile.' });
@@ -191,6 +236,55 @@ export default function CustomerProfilePage() {
                   placeholder="+919876543210"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-ivory/50 text-brown focus:outline-none focus:border-gold focus:bg-white"
                 />
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-beige space-y-3">
+              <h3 className="text-sm font-bold font-heading text-maroon flex items-center gap-1.5">
+                <Compass className="w-4 h-4 text-gold-600" />
+                <span>Birth Details for Personalized Horoscope & Kundali</span>
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block font-semibold text-brown mb-1">Birth Date</label>
+                  <input
+                    type="date"
+                    value={form.birthDate}
+                    onChange={(e) => setForm({ ...form, birthDate: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-ivory/50 text-brown focus:outline-none focus:border-gold focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-brown mb-1">Birth Time (24h)</label>
+                  <input
+                    type="time"
+                    value={form.birthTime}
+                    onChange={(e) => setForm({ ...form, birthTime: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-ivory/50 text-brown focus:outline-none focus:border-gold focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-brown mb-1">Birth Place / City</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Pune"
+                    value={form.birthPlace}
+                    onChange={(e) => setForm({ ...form, birthPlace: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-ivory/50 text-brown focus:outline-none focus:border-gold focus:bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-brown mb-1">Gender</label>
+                  <select
+                    value={form.gender}
+                    onChange={(e) => setForm({ ...form, gender: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-ivory/50 text-brown focus:outline-none focus:border-gold focus:bg-white"
+                  >
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
               </div>
             </div>
 

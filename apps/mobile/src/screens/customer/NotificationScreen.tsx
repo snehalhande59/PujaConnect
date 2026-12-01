@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { APP_IMAGES } from '../../theme/culturalAssets';
 import { api } from '../../api/client';
+import { useLanguage } from '../../context/LanguageContext';
 import { Booking } from '../../types';
 import { formatStandardDate } from '../../utils/dateUtils';
 import { getPanchangDetails } from '../../utils/muhurathUtils';
@@ -44,6 +45,7 @@ export const NotificationScreen: React.FC<NotificationScreenProps> = ({
   onNotificationPress,
   onOpenHoroscope,
 }) => {
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const headerPaddingTop =
     Platform.OS === 'android'
@@ -195,8 +197,8 @@ export const NotificationScreen: React.FC<NotificationScreenProps> = ({
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <View style={styles.headerTitleCol}>
-          <Text style={styles.headerTitle}>सूचना (Notifications)</Text>
-          <Text style={styles.headerSub}>लाइव्ह बुकिंग अपडेट्स व पंचांग</Text>
+          <Text style={styles.headerTitle}>{t('notifications_title')}</Text>
+          <Text style={styles.headerSub}>{t('muhurth_title')}</Text>
         </View>
         <TouchableOpacity
           style={styles.refreshBtn}

@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { APP_IMAGES } from '../../theme/culturalAssets';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { DevSutraLogo } from './DevSutraLogo';
 
 const { width, height } = Dimensions.get('window');
@@ -47,16 +48,20 @@ export const DrawerMenuModal: React.FC<DrawerMenuModalProps> = ({
   onNavigateLanguage,
 }) => {
   const { user, logout } = useAuth();
+  const { t, nativeLanguageName } = useLanguage();
   const insets = useSafeAreaInsets();
   const headerPaddingTop = Platform.OS === 'android'
     ? (StatusBar.currentHeight || 28) + 8
     : Math.max(insets.top, 20) + 6;
 
-  const displayName = user?.firstName
-    ? `Hello, ${user.firstName}`
-    : 'Hello, User';
+  const fullName = user?.firstName
+    ? `${user.firstName} ${user.lastName || ''}`.trim()
+    : (user as any)?.customerProfile?.firstName
+    ? `${(user as any).customerProfile.firstName} ${(user as any).customerProfile.lastName || ''}`.trim()
+    : 'Devotee';
+  const displayName = t('drawer_hello', { name: fullName });
 
-  const displayPhone = user?.phoneNumber || '+91 8459369260';
+  const displayPhone = user?.phoneNumber || user?.email || '+91 8459369260';
 
   const handleLogout = async () => {
     onClose();
@@ -113,7 +118,7 @@ export const DrawerMenuModal: React.FC<DrawerMenuModalProps> = ({
                   resizeMode="contain"
                 />
                 <View style={styles.mudraTextCol}>
-                  <Text style={styles.mudraTitle}>Puja Mudra (पूजा मुद्रा)</Text>
+                  <Text style={styles.mudraTitle}>{t('drawer_wallet')}</Text>
                   <Text style={styles.mudraValue}>300</Text>
                 </View>
               </View>
@@ -140,7 +145,7 @@ export const DrawerMenuModal: React.FC<DrawerMenuModalProps> = ({
                   </View>
                 </View>
 
-                <Text style={styles.plusMembershipTitle}>Plus Membership</Text>
+                <Text style={styles.plusMembershipTitle}>{t('drawer_plus')}</Text>
               </View>
 
               <Ionicons name="play" size={14} color={colors.primary} style={styles.arrowIcon} />
@@ -160,9 +165,9 @@ export const DrawerMenuModal: React.FC<DrawerMenuModalProps> = ({
               <View style={styles.itemLeftGroup}>
                 <Ionicons name="planet-outline" size={24} color={colors.primary} />
                 <View>
-                  <Text style={styles.standardItemTitle}>Janam Kundali (जन्म पत्रिका)</Text>
+                  <Text style={styles.standardItemTitle}>{t('drawer_kundali')}</Text>
                   <Text style={{ fontSize: 11, color: '#8C7A70', marginTop: 1 }}>
-                    Free Vedic Lagna, Rashi & Dosh Analysis
+                    {t('svc_kundali_desc')}
                   </Text>
                 </View>
               </View>
@@ -172,7 +177,7 @@ export const DrawerMenuModal: React.FC<DrawerMenuModalProps> = ({
 
             <View style={styles.thickDivider} />
 
-            {/* 3. My Profile Item with Completion Bar */}
+            {/* 3. My Profile Item */}
             <TouchableOpacity
               style={styles.menuItemRow}
               activeOpacity={0.7}
@@ -183,14 +188,7 @@ export const DrawerMenuModal: React.FC<DrawerMenuModalProps> = ({
             >
               <View style={styles.itemLeftGroup}>
                 <Ionicons name="person-circle-outline" size={24} color={colors.primary} />
-                <Text style={styles.standardItemTitle}>My Profile</Text>
-              </View>
-
-              <View style={styles.profileProgressGroup}>
-                <View style={styles.progressBarTrack}>
-                  <View style={[styles.progressBarFill, { width: '10%' }]} />
-                </View>
-                <Text style={styles.progressPercentText}>10% Completed</Text>
+                <Text style={styles.standardItemTitle}>{t('drawer_profile')}</Text>
               </View>
 
               <Ionicons name="play" size={14} color={colors.primary} style={styles.arrowIcon} />
@@ -209,7 +207,7 @@ export const DrawerMenuModal: React.FC<DrawerMenuModalProps> = ({
             >
               <View style={styles.itemLeftGroup}>
                 <Ionicons name="time-outline" size={24} color={colors.primary} />
-                <Text style={styles.standardItemTitle}>Puja History (माझ्या पूजा)</Text>
+                <Text style={styles.standardItemTitle}>{t('bookings_title')}</Text>
               </View>
 
               <Ionicons name="play" size={14} color={colors.primary} style={styles.arrowIcon} />
@@ -228,7 +226,7 @@ export const DrawerMenuModal: React.FC<DrawerMenuModalProps> = ({
             >
               <View style={styles.itemLeftGroup}>
                 <Ionicons name="location-outline" size={24} color={colors.primary} />
-                <Text style={styles.standardItemTitle}>My Address (माझे पत्ते)</Text>
+                <Text style={styles.standardItemTitle}>{t('drawer_addresses')}</Text>
               </View>
 
               <Ionicons name="play" size={14} color={colors.primary} style={styles.arrowIcon} />
@@ -247,7 +245,9 @@ export const DrawerMenuModal: React.FC<DrawerMenuModalProps> = ({
             >
               <View style={styles.itemLeftGroup}>
                 <Ionicons name="language-outline" size={24} color={colors.primary} />
-                <Text style={styles.standardItemTitle}>Language / भाषा निवडा</Text>
+                <Text style={styles.standardItemTitle}>
+                  {t('drawer_language', { lang: nativeLanguageName })}
+                </Text>
               </View>
 
               <Ionicons name="play" size={14} color={colors.primary} style={styles.arrowIcon} />
@@ -266,7 +266,7 @@ export const DrawerMenuModal: React.FC<DrawerMenuModalProps> = ({
             >
               <View style={styles.itemLeftGroup}>
                 <Ionicons name="help-circle-outline" size={24} color={colors.primary} />
-                <Text style={styles.standardItemTitle}>Help & Support (मदत व संपर्क)</Text>
+                <Text style={styles.standardItemTitle}>{t('drawer_help')}</Text>
               </View>
 
               <Ionicons name="play" size={14} color={colors.primary} style={styles.arrowIcon} />
@@ -282,7 +282,7 @@ export const DrawerMenuModal: React.FC<DrawerMenuModalProps> = ({
             >
               <View style={styles.itemLeftGroup}>
                 <Ionicons name="power-outline" size={24} color={colors.primary} />
-                <Text style={styles.standardItemTitle}>Logout (बाहेर पडा)</Text>
+                <Text style={styles.standardItemTitle}>{t('drawer_logout')}</Text>
               </View>
 
               <Ionicons name="play" size={14} color={colors.primary} style={styles.arrowIcon} />

@@ -15,6 +15,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { api, storage } from '../../api/client';
+import { useLanguage } from '../../context/LanguageContext';
 import { Booking } from '../../types';
 import { Badge } from '../../components/common/Badge';
 import { formatStandardDate, formatStandardTime } from '../../utils/dateUtils';
@@ -30,6 +31,7 @@ export const CustomerBookingsScreen: React.FC<CustomerBookingsScreenProps> = ({
   onNavigateDetail,
   onExplorePujas,
 }) => {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'UPCOMING' | 'COMPLETED' | 'CANCELLED'>('UPCOMING');
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
@@ -160,8 +162,8 @@ export const CustomerBookingsScreen: React.FC<CustomerBookingsScreenProps> = ({
             </TouchableOpacity>
           )}
           <View style={{ flex: 1 }}>
-            <Text style={styles.title}>My Sacred Bookings</Text>
-            <Text style={styles.subtitle}>माझ्या पूजा • Track upcoming rituals & status</Text>
+            <Text style={styles.title}>{t('bookings_title')}</Text>
+            <Text style={styles.subtitle}>{t('home_core_sub')}</Text>
           </View>
         </View>
 
@@ -172,7 +174,7 @@ export const CustomerBookingsScreen: React.FC<CustomerBookingsScreenProps> = ({
             onPress={() => setActiveTab('UPCOMING')}
           >
             <Text style={[styles.tabLabel, activeTab === 'UPCOMING' && styles.tabLabelActive]}>
-              Upcoming
+              {t('bookings_upcoming')}
             </Text>
           </TouchableOpacity>
 
@@ -181,7 +183,7 @@ export const CustomerBookingsScreen: React.FC<CustomerBookingsScreenProps> = ({
             onPress={() => setActiveTab('COMPLETED')}
           >
             <Text style={[styles.tabLabel, activeTab === 'COMPLETED' && styles.tabLabelActive]}>
-              Completed
+              {t('bookings_completed')}
             </Text>
           </TouchableOpacity>
 
@@ -190,7 +192,7 @@ export const CustomerBookingsScreen: React.FC<CustomerBookingsScreenProps> = ({
             onPress={() => setActiveTab('CANCELLED')}
           >
             <Text style={[styles.tabLabel, activeTab === 'CANCELLED' && styles.tabLabelActive]}>
-              Cancelled
+              {t('bookings_cancelled')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -285,7 +287,11 @@ export const CustomerBookingsScreen: React.FC<CustomerBookingsScreenProps> = ({
               {item.includeSamagri && (
                 <View style={styles.samagriPill}>
                   <Ionicons name="gift-outline" size={13} color="#166534" />
-                  <Text style={styles.samagriPillText}>Complete Pure Samagri Kit Included (१००% शुद्ध पूजा सामग्री)</Text>
+                  <Text style={styles.samagriPillText}>
+                    {(item as any).kitName
+                      ? `${(item as any).kitName} Included (१००% शुद्ध पूजा सामग्री)`
+                      : 'Complete Pure Samagri Kit Included (१००% शुद्ध पूजा सामग्री)'}
+                  </Text>
                 </View>
               )}
 

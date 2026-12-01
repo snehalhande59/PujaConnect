@@ -1,470 +1,408 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useState, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Navbar from '@/components/navbar/Navbar';
 import Footer from '@/components/layout/Footer';
+import { getClientToken, getSavedUserProfile } from '@/lib/auth';
 import {
   Shield,
   Lock,
-  CreditCard,
   AlertCircle,
   CheckCircle2,
   Calendar,
-  Clock,
   MapPin,
-  Sparkles,
   ArrowRight,
   Download,
-  QrCode,
   Smartphone,
-  Banknote,
+  CreditCard,
   Building2,
-  Check,
+  Banknote,
+  Loader2,
 } from 'lucide-react';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://pujaconnect-api-he9b.onrender.com/api/v1';
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || 'https://pujaconnect-api-he9b.onrender.com/api/v1';
 
 function CheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  // Params from booking flow
-  const amountStr = searchParams.get('amount') || '5100';
-  const pujaSlug = searchParams.get('puja') || 'satyanarayan-puja';
-  const pujaTitle = searchParams.get('title') || 'Satyanarayan Mahapuja & Katha';
-  const panditId = searchParams.get('panditId') || null;
-  const panditName = searchParams.get('panditName') || null;
-  const pujaDate = searchParams.get('date') || '2026-11-25';
-  const pujaSlot = searchParams.get('slot') || '09:00 AM (Shubh Choghadiya)';
-  const venueCity = searchParams.get('city') || 'Pune';
-  const venueAddress = searchParams.get('address') || 'Shivaji Nagar, Near Temple';
-  const venuePincode = searchParams.get('pincode') || '411005';
-  const includeSamagri = searchParams.get('samagri') !== 'false';
+  const pujaId = searchParams.get('pujaId') || searchParams.get('puja') || '';
+  const pujaTitle = searchParams.get('title') || 'Vedic Pooja Ceremony';
+  const panditId = searchParams.get('panditId') || '';
+  const panditName = searchParams.get('panditName') || '';
+  const kitId = searchParams.get('kitId') || '';
+  const couponCode = searchParams.get('couponCode') || '';
+  const pujaDate = searchParams.get('date') || '';
+  const pujaSlot = searchParams.get('slot') || '';
+  const pujaLanguage = searchParams.get('language') || 'Marathi';
+  const venueCity = searchParams.get('city') || '';
+  const venueAddress = searchParams.get('address') || '';
+  const venuePincode = searchParams.get('pincode') || '';
+  const notes = searchParams.get('notes') || '';
+  const recommendationLogId = searchParams.get('recommendationLogId') || '';
 
-  const amount = parseInt(amountStr, 10) || 5100;
+  const [token, setToken] = useState<string | null>(null);
+  const [user, setUser] = useState<any>(null);
+  const [pricing, setPricing] = useState<any>(null);
+  const [loadingPrice, setLoadingPrice] = useState(true);
 
-  // Payment states
   const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'CARD' | 'NETBANKING' | 'CASH'>('UPI');
-  const [upiId, setUpiId] = useState('devotee@okaxis');
-  const [cardNumber, setCardNumber] = useState('4532 8821 9912 3042');
-  const [cardExpiry, setCardExpiry] = useState('08/29');
-  const [cardCvv, setCardCvv] = useState('841');
-
+  const [upiId, setUpiId] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
-  const [isConfirmed, setIsConfirmed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [bookingResult, setBookingResult] = useState<any>(null);
 
-  const handleProcessPayment = async () => {
-    setIsProcessing(true);
+  useEffect(() => {
+    const t = getClientToken();
+    const u = getSavedUserProfile();
+    if (!t || !u) {
+      router.push('/customer/login');
+      return;
+    }
+    setToken(t);
+    setUser(u);
 
-    const generatedTxnId = `PAY_${Date.now()}`;
-    const generatedOrderNumber = `DS-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
-
-    try {
-      // 1. Send real booking request to backend API
-      const bookingPayload: any = {
-        pujaId: pujaSlug,
-        pujaDate: pujaDate,
-        pujaTimeSlot: pujaSlot,
-        pujaLanguage: 'Marathi',
-        venueAddress: venueAddress,
-        city: venueCity,
-        pincode: venuePincode,
-        includeSamagri: includeSamagri,
-        customerName: 'Snehal Hande',
-        customerPhone: '8459369260',
-        customerEmail: 'snehalhande59@gmail.com',
-        paymentMethod: paymentMethod,
-        paymentStatus: paymentMethod === 'CASH' ? 'PENDING' : 'PAID',
-        transactionId: generatedTxnId,
-      };
-
-      if (panditId && panditId.length > 10) {
-        bookingPayload.panditProfileId = panditId;
-      }
-
-      const res = await fetch(`${API_BASE_URL}/bookings`, {
+    if (pujaId) {
+      fetch(`${API_BASE_URL}/bookings/preview-price`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(bookingPayload),
-      }).catch(() => null);
+        body: JSON.stringify({
+          pujaId,
+          panditProfileId: panditId || undefined,
+          pujaKitId: kitId || undefined,
+          couponCode: couponCode || undefined,
+        }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json) => setPricing(json?.data || json))
+        .catch(() => {})
+        .finally(() => setLoadingPrice(false));
+    } else {
+      setLoadingPrice(false);
+    }
+  }, [router, pujaId, panditId, kitId, couponCode]);
 
-      let createdData = null;
-      if (res && res.ok) {
-        const json = await res.json();
-        createdData = json.data || json;
+  const handleConfirmBooking = async () => {
+    if (!token || !user) {
+      router.push('/customer/login');
+      return;
+    }
+    if (!pujaId || !panditId || !pujaDate || !pujaSlot || !venueAddress || !venueCity || !venuePincode) {
+      setError('Incomplete booking parameters. Please restart from booking step.');
+      return;
+    }
 
-        // 2. Call payments API to record payment in database
-        if (paymentMethod === 'CASH') {
-          await fetch(`${API_BASE_URL}/payments/cash-after-puja`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              bookingId: createdData.bookingNumber || createdData.id,
-              notes: 'Devotee will offer Dakshina in cash after ceremony completion.',
-            }),
-          }).catch(console.warn);
-        } else {
-          await fetch(`${API_BASE_URL}/payments/verify`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              bookingId: createdData.bookingNumber || createdData.id,
-              razorpayOrderId: `order_${Date.now()}`,
-              razorpayPaymentId: generatedTxnId,
-            }),
-          }).catch(console.warn);
-        }
+    setIsProcessing(true);
+    setError(null);
+
+    try {
+      const txnRef =
+        paymentMethod === 'CASH'
+          ? undefined
+          : `PAY_${Date.now()}_${Math.floor(100 + Math.random() * 900)}`;
+
+      const bookingRes = await fetch(`${API_BASE_URL}/bookings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          pujaId,
+          panditProfileId: panditId,
+          pujaKitId: kitId || undefined,
+          couponCode: couponCode || undefined,
+          recommendationLogId: recommendationLogId || undefined,
+          pujaDate,
+          pujaTimeSlot: pujaSlot,
+          pujaLanguage,
+          venueAddress,
+          city: venueCity,
+          pincode: venuePincode,
+          includeSamagri: Boolean(kitId && pricing?.kitCharges > 0),
+          specialInstructions: notes || undefined,
+          customerName: `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Devotee',
+          customerPhone: user.phoneNumber || undefined,
+          customerEmail: user.email,
+          paymentMethod: paymentMethod === 'CASH' ? 'CASH' : 'RAZORPAY',
+          paymentStatus: paymentMethod === 'CASH' ? 'PENDING' : 'PAID',
+          transactionId: txnRef,
+        }),
+      });
+
+      const bookingJson = await bookingRes.json().catch(() => ({}));
+      if (!bookingRes.ok) {
+        throw new Error(
+          Array.isArray(bookingJson.message)
+            ? bookingJson.message.join(', ')
+            : bookingJson.message || 'Booking confirmation failed on server.',
+        );
       }
 
-      const finalBooking = createdData || {
-        id: `web_bkg_${Date.now()}`,
-        bookingNumber: generatedOrderNumber,
-        puja: { title: pujaTitle },
-        panditProfile: { fullName: 'Pt. Radheshyam Joshi (Gurukul Certified)' },
-        pujaDate: pujaDate,
-        pujaTimeSlot: pujaSlot,
-        venueAddress: venueAddress,
-        city: venueCity,
-        pincode: venuePincode,
-        totalAmount: amount,
-        status: paymentMethod === 'CASH' ? 'PENDING' : 'CONFIRMED',
-        paymentMethod: paymentMethod,
-        transactionId: generatedTxnId,
-      };
-
-      // Save to localStorage for client-side persistence
-      try {
-        const existing = JSON.parse(localStorage.getItem('devsutra_web_bookings') || '[]');
-        localStorage.setItem('devsutra_web_bookings', JSON.stringify([finalBooking, ...existing]));
-      } catch {
-        // ignore
+      const createdBooking = bookingJson?.data || bookingJson;
+      if (!createdBooking?.id || !createdBooking?.bookingNumber) {
+        throw new Error('Server did not return a verified booking confirmation.');
       }
 
-      setBookingResult(finalBooking);
-      setIsConfirmed(true);
+      setBookingResult(createdBooking);
     } catch (e: any) {
-      console.error('Payment processing warning:', e);
-      const localBooking = {
-        id: `web_bkg_${Date.now()}`,
-        bookingNumber: generatedOrderNumber,
-        puja: { title: pujaTitle },
-        panditProfile: { fullName: 'Pt. Radheshyam Joshi (Gurukul Certified)' },
-        pujaDate: pujaDate,
-        pujaTimeSlot: pujaSlot,
-        venueAddress: venueAddress,
-        city: venueCity,
-        pincode: venuePincode,
-        totalAmount: amount,
-        status: paymentMethod === 'CASH' ? 'PENDING' : 'CONFIRMED',
-        paymentMethod: paymentMethod,
-        transactionId: generatedTxnId,
-      };
-      setBookingResult(localBooking);
-      setIsConfirmed(true);
+      setError(e?.message || 'Unable to complete booking. Slot may no longer be available.');
     } finally {
       setIsProcessing(false);
     }
   };
 
-  // SUCCESS CONFIRMATION VIEW
-  if (isConfirmed && bookingResult) {
+  if (bookingResult) {
     return (
-      <div className="bg-white rounded-3xl p-8 sm:p-10 border-2 border-gold/60 shadow-2xl space-y-6 font-sans max-w-xl mx-auto animate-in fade-in zoom-in-95 duration-300">
+      <div className="bg-white rounded-3xl p-8 sm:p-10 border-2 border-gold/60 shadow-2xl space-y-6 font-sans max-w-xl mx-auto">
         <div className="text-center space-y-2">
-          <div className="w-16 h-16 mx-auto rounded-full bg-emerald-50 border-2 border-emerald-500 flex items-center justify-center text-emerald-600 shadow-inner">
+          <div className="w-16 h-16 mx-auto rounded-full bg-emerald-50 border-2 border-emerald-500 flex items-center justify-center text-emerald-600">
             <CheckCircle2 className="w-9 h-9" />
           </div>
           <span className="inline-block px-3 py-1 rounded-full bg-gold/15 text-maroon text-xs font-bold border border-gold/40">
             ॥ शुभ संकल्पम् अस्तु ॥
           </span>
           <h2 className="text-2xl sm:text-3xl font-heading font-bold text-brown">
-            Puja Booking Successful!
+            Booking Confirmed!
           </h2>
-          <p className="text-xs text-brown/70 max-w-md mx-auto">
-            Your sacred ceremony booking has been confirmed and locked into the Shastric Muhurat register.
+          <p className="text-xs text-brown/70">
+            Your ceremony has been persisted in PostgreSQL and is now visible in My Bookings & Admin Panel.
           </p>
         </div>
 
-        {/* Auspicious Receipt Card */}
-        <div className="p-6 bg-ivory rounded-2xl border border-beige space-y-3.5 text-xs text-brown">
-          <div className="flex justify-between items-center pb-2 border-b border-beige">
-            <span className="text-brown/70">Booking Number:</span>
+        <div className="p-6 bg-ivory rounded-2xl border border-beige space-y-3 text-xs text-brown">
+          <div className="flex justify-between pb-2 border-b border-beige">
+            <span className="text-brown/70">Booking Reference:</span>
             <span className="font-bold text-maroon font-mono text-sm">
-              #{bookingResult.bookingNumber || bookingResult.id?.slice(0, 10).toUpperCase()}
+              #{bookingResult.bookingNumber}
             </span>
           </div>
-
-          <div className="flex justify-between items-center pb-2 border-b border-beige">
+          <div className="flex justify-between pb-2 border-b border-beige">
+            <span className="text-brown/70">Status:</span>
+            <span className="font-bold text-emerald-700">{bookingResult.status}</span>
+          </div>
+          <div className="flex justify-between pb-2 border-b border-beige">
             <span className="text-brown/70">Sacred Ceremony:</span>
             <span className="font-bold text-brown text-right">
               {bookingResult.puja?.title || pujaTitle}
             </span>
           </div>
-
-          <div className="flex justify-between items-center pb-2 border-b border-beige">
-            <span className="text-brown/70">Assigned Purohit:</span>
+          <div className="flex justify-between pb-2 border-b border-beige">
+            <span className="text-brown/70">Assigned Pandit:</span>
             <span className="font-semibold text-maroon text-right">
-              {bookingResult.panditProfile?.fullName || 'Pt. Radheshyam Joshi (Gurukul Certified)'}
+              {bookingResult.panditProfile?.fullName || panditName}
             </span>
           </div>
-
-          <div className="flex justify-between items-center pb-2 border-b border-beige">
-            <span className="text-brown/70">Muhurat Date & Time:</span>
+          <div className="flex justify-between pb-2 border-b border-beige">
+            <span className="text-brown/70">Date & Slot:</span>
             <span className="font-semibold text-brown text-right">
-              {bookingResult.pujaDate} • {bookingResult.pujaTimeSlot}
+              {String(bookingResult.pujaDate).split('T')[0]} • {bookingResult.pujaTimeSlot}
             </span>
           </div>
-
-          <div className="flex justify-between items-center pb-2 border-b border-beige">
-            <span className="text-brown/70">Venue:</span>
-            <span className="font-medium text-brown text-right max-w-[240px]">
-              {bookingResult.venueAddress}, {bookingResult.city}
+          <div className="flex justify-between pb-2 border-b border-beige">
+            <span className="text-brown/70">Kit:</span>
+            <span className="font-semibold text-brown text-right">
+              {bookingResult.kitName || pricing?.kitName || 'Standard'}
             </span>
           </div>
-
-          <div className="flex justify-between items-center pt-1 text-sm font-bold">
-            <span>Dakshina Paid:</span>
+          <div className="flex justify-between pt-1 text-sm font-bold">
+            <span>Final Amount:</span>
             <span className="text-emerald-700 text-lg">
-              ₹{Number(bookingResult.totalAmount || amount).toLocaleString()}
-            </span>
-          </div>
-
-          <div className="flex justify-between items-center pt-1 text-[11px] text-brown/60">
-            <span>Payment Method:</span>
-            <span className="font-mono text-brown">
-              {paymentMethod === 'CASH' ? 'Pay After Puja (Cash)' : `Razorpay Verified (${paymentMethod})`}
+              ₹{Number(bookingResult.totalAmount).toLocaleString('en-IN')}
             </span>
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="space-y-3 pt-2">
+        <div className="space-y-3">
           <button
             type="button"
             onClick={() => window.print()}
-            className="w-full py-3 bg-ivory hover:bg-beige text-maroon font-bold text-xs rounded-xl border border-gold/50 shadow-sm transition flex items-center justify-center gap-2"
+            className="w-full py-3 bg-ivory hover:bg-beige text-maroon font-bold text-xs rounded-xl border border-gold/50 flex items-center justify-center gap-2 cursor-pointer"
           >
             <Download className="w-4 h-4 text-saffron" />
-            <span>Download Shubh Booking Receipt (PDF)</span>
+            <span>Download / Print Receipt</span>
           </button>
 
           <Link
             href="/customer/bookings"
-            className="w-full py-3 bg-maroon hover:bg-maroon-800 text-ivory font-bold text-xs rounded-xl shadow-sacred transition flex items-center justify-center gap-2 border border-gold/40 text-center"
+            className="w-full py-3.5 bg-maroon hover:bg-maroon-800 text-ivory font-bold text-xs rounded-xl shadow flex items-center justify-center gap-2"
           >
-            <span>View in My Bookings Dashboard</span>
+            <span>Go to My Bookings</span>
             <ArrowRight className="w-4 h-4 text-gold-300" />
-          </Link>
-
-          <Link
-            href="/"
-            className="block text-center text-xs text-brown/70 hover:text-maroon font-semibold pt-1"
-          >
-            ← Return to Homepage
           </Link>
         </div>
       </div>
     );
   }
 
-  // PAYMENT FORM VIEW
   return (
-    <div className="bg-white rounded-3xl p-6 sm:p-10 border border-beige shadow-sacred-lg space-y-6 font-sans">
-      <div className="text-center space-y-2">
-        <div className="w-12 h-12 mx-auto rounded-2xl bg-ivory border border-gold flex items-center justify-center text-maroon shadow-sm">
-          <Lock className="w-6 h-6 text-gold-600" />
-        </div>
-        <h1 className="text-2xl font-heading font-bold text-brown">DevSutra Secure Gateway</h1>
-        <p className="text-xs text-brown/70">256-bit Encrypted Escrow Transaction • 100% Shastric Guarantee</p>
-      </div>
-
-      {/* Booking Summary Box */}
-      <div className="p-4 bg-ivory rounded-2xl border border-beige space-y-2 text-xs">
-        <div className="flex justify-between items-center">
-          <span className="text-brown/70">Ceremony:</span>
-          <span className="font-bold text-maroon">{pujaTitle}</span>
-        </div>
-        <div className="flex justify-between items-center">
-          <span className="text-brown/70">Date & Slot:</span>
-          <span className="font-semibold text-brown">{pujaDate} • {pujaSlot}</span>
-        </div>
-        <div className="flex justify-between items-center">
-          <span className="text-brown/70">Location:</span>
-          <span className="font-medium text-brown">{venueCity}</span>
-        </div>
-        <div className="pt-2 border-t border-beige flex justify-between items-baseline">
-          <span className="font-bold text-brown">Total Payable Dakshina:</span>
-          <span className="text-2xl font-heading font-bold text-maroon">
-            ₹{amount.toLocaleString()}
+    <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 font-sans">
+      <div className="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-8 border border-beige shadow-sacred space-y-6">
+        <div className="flex items-center justify-between border-b border-beige pb-4">
+          <h2 className="text-xl font-heading font-bold text-maroon">
+            Confirm & Authorize Payment
+          </h2>
+          <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+            <Lock className="w-3.5 h-3.5" />
+            Verified Backend Transaction
           </span>
         </div>
-      </div>
 
-      {/* Payment Method Selector */}
-      <div className="space-y-3">
-        <label className="text-xs font-bold text-brown block">Select Payment Method</label>
-
-        {/* Option 1: UPI */}
-        <div
-          onClick={() => setPaymentMethod('UPI')}
-          className={`p-3.5 rounded-xl border transition cursor-pointer flex items-center gap-3 ${
-            paymentMethod === 'UPI' ? 'border-maroon bg-gold/10' : 'border-beige hover:border-gold/50'
-          }`}
-        >
-          <input
-            type="radio"
-            name="paymentMethod"
-            checked={paymentMethod === 'UPI'}
-            onChange={() => setPaymentMethod('UPI')}
-            className="text-maroon focus:ring-maroon cursor-pointer"
-          />
-          <Smartphone className="w-5 h-5 text-amber-600 shrink-0" />
-          <div className="flex-1">
-            <p className="font-bold text-xs text-brown">UPI / QR Code / GPay / PhonePe</p>
-            <p className="text-[11px] text-brown/65">Instant verification via UPI Auto-Pay or QR</p>
-          </div>
-          <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Fastest</span>
-        </div>
-
-        {paymentMethod === 'UPI' && (
-          <div className="p-3 bg-beige/20 rounded-xl border border-beige space-y-2 animate-in fade-in duration-200">
-            <label className="text-[11px] text-brown/80 font-semibold block">Enter Virtual Payment Address (UPI ID):</label>
-            <input
-              type="text"
-              value={upiId}
-              onChange={(e) => setUpiId(e.target.value)}
-              placeholder="e.g. yourname@oksbi"
-              className="w-full px-3 py-2 text-xs rounded-lg border border-beige bg-white text-brown focus:outline-none focus:border-maroon"
-            />
-          </div>
-        )}
-
-        {/* Option 2: Card */}
-        <div
-          onClick={() => setPaymentMethod('CARD')}
-          className={`p-3.5 rounded-xl border transition cursor-pointer flex items-center gap-3 ${
-            paymentMethod === 'CARD' ? 'border-maroon bg-gold/10' : 'border-beige hover:border-gold/50'
-          }`}
-        >
-          <input
-            type="radio"
-            name="paymentMethod"
-            checked={paymentMethod === 'CARD'}
-            onChange={() => setPaymentMethod('CARD')}
-            className="text-maroon focus:ring-maroon cursor-pointer"
-          />
-          <CreditCard className="w-5 h-5 text-amber-600 shrink-0" />
-          <div className="flex-1">
-            <p className="font-bold text-xs text-brown">Credit / Debit Card (Visa, RuPay, MasterCard)</p>
-            <p className="text-[11px] text-brown/65">Bank-grade 256-bit SSL encrypted</p>
-          </div>
-        </div>
-
-        {paymentMethod === 'CARD' && (
-          <div className="p-3 bg-beige/20 rounded-xl border border-beige space-y-2 animate-in fade-in duration-200">
-            <input
-              type="text"
-              value={cardNumber}
-              onChange={(e) => setCardNumber(e.target.value)}
-              placeholder="Card Number"
-              className="w-full px-3 py-2 text-xs rounded-lg border border-beige bg-white text-brown font-mono"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                value={cardExpiry}
-                onChange={(e) => setCardExpiry(e.target.value)}
-                placeholder="MM/YY"
-                className="w-full px-3 py-2 text-xs rounded-lg border border-beige bg-white text-brown"
-              />
-              <input
-                type="password"
-                value={cardCvv}
-                onChange={(e) => setCardCvv(e.target.value)}
-                placeholder="CVV"
-                maxLength={4}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-beige bg-white text-brown"
-              />
+        {error && (
+          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+            <div>
+              <p className="font-bold">Booking Could Not Be Confirmed</p>
+              <p className="mt-0.5">{error}</p>
             </div>
           </div>
         )}
 
-        {/* Option 3: Netbanking */}
-        <div
-          onClick={() => setPaymentMethod('NETBANKING')}
-          className={`p-3.5 rounded-xl border transition cursor-pointer flex items-center gap-3 ${
-            paymentMethod === 'NETBANKING' ? 'border-maroon bg-gold/10' : 'border-beige hover:border-gold/50'
-          }`}
-        >
-          <input
-            type="radio"
-            name="paymentMethod"
-            checked={paymentMethod === 'NETBANKING'}
-            onChange={() => setPaymentMethod('NETBANKING')}
-            className="text-maroon focus:ring-maroon cursor-pointer"
-          />
-          <Building2 className="w-5 h-5 text-amber-600 shrink-0" />
-          <div className="flex-1">
-            <p className="font-bold text-xs text-brown">Net Banking</p>
-            <p className="text-[11px] text-brown/65">All major Indian national & private banks</p>
-          </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          {[
+            { id: 'UPI', label: 'UPI / GPay', icon: Smartphone },
+            { id: 'CARD', label: 'Card', icon: CreditCard },
+            { id: 'NETBANKING', label: 'Net Banking', icon: Building2 },
+            { id: 'CASH', label: 'Pay After Puja', icon: Banknote },
+          ].map((m) => {
+            const Icon = m.icon;
+            const active = paymentMethod === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setPaymentMethod(m.id as any)}
+                className={`p-3 rounded-xl border-2 font-bold flex flex-col items-center gap-1.5 cursor-pointer ${
+                  active
+                    ? 'border-maroon bg-ivory text-maroon'
+                    : 'border-beige bg-white text-brown/70 hover:border-gold'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{m.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Option 4: Cash After Puja */}
-        <div
-          onClick={() => setPaymentMethod('CASH')}
-          className={`p-3.5 rounded-xl border transition cursor-pointer flex items-center gap-3 ${
-            paymentMethod === 'CASH' ? 'border-maroon bg-gold/10' : 'border-beige hover:border-gold/50'
-          }`}
-        >
-          <input
-            type="radio"
-            name="paymentMethod"
-            checked={paymentMethod === 'CASH'}
-            onChange={() => setPaymentMethod('CASH')}
-            className="text-maroon focus:ring-maroon cursor-pointer"
-          />
-          <Banknote className="w-5 h-5 text-emerald-600 shrink-0" />
-          <div className="flex-1">
-            <p className="font-bold text-xs text-brown">Cash Dakshina on Ceremony Completion</p>
-            <p className="text-[11px] text-brown/65">Pay directly to Panditji after the ritual concludes</p>
+        {paymentMethod === 'UPI' && (
+          <div className="text-xs space-y-1.5">
+            <label className="block font-bold text-brown">UPI ID (Optional)</label>
+            <input
+              type="text"
+              value={upiId}
+              onChange={(e) => setUpiId(e.target.value)}
+              placeholder="yourname@okaxis"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-ivory text-brown"
+            />
           </div>
-        </div>
-      </div>
-
-      <div className="p-3.5 bg-beige/30 rounded-xl border border-beige text-[11px] text-brown/80 flex items-start gap-2.5">
-        <AlertCircle className="w-4 h-4 text-gold-600 shrink-0 mt-0.5" />
-        <span>
-          <strong>100% Escrow Guarantee:</strong> Payment is securely held and credited to Purohit only after Shastric completion. Instant full refund if rescheduled or cancelled.
-        </span>
-      </div>
-
-      {/* Pay Button */}
-      <button
-        type="button"
-        disabled={isProcessing}
-        onClick={handleProcessPayment}
-        className="w-full py-3.5 bg-gradient-to-r from-amber-600 to-maroon hover:from-amber-700 hover:to-maroon-800 text-ivory font-bold text-xs sm:text-sm rounded-xl shadow-sacred transition flex items-center justify-center gap-2 border border-gold/40 disabled:opacity-50"
-      >
-        {isProcessing ? (
-          <>
-            <div className="w-4 h-4 border-2 border-ivory border-t-transparent rounded-full animate-spin" />
-            <span>Processing Secure Shastric Payment...</span>
-          </>
-        ) : (
-          <>
-            <Shield className="w-4 h-4 text-gold-300" />
-            <span>
-              {paymentMethod === 'CASH'
-                ? `Confirm Booking (Pay ₹${amount.toLocaleString()} After Puja)`
-                : `Pay ₹${amount.toLocaleString()} via Razorpay Gateway`}
-            </span>
-          </>
         )}
-      </button>
+
+        <button
+          type="button"
+          onClick={handleConfirmBooking}
+          disabled={isProcessing || loadingPrice}
+          className="w-full py-3.5 bg-maroon hover:bg-maroon-800 text-ivory font-bold text-sm rounded-xl shadow-sacred flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+        >
+          {isProcessing ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Verifying Slot Availability & Confirming...</span>
+            </>
+          ) : (
+            <>
+              <Shield className="w-4 h-4 text-gold-300" />
+              <span>
+                Confirm Booking • ₹
+                {Number(pricing?.finalPayableAmount ?? 0).toLocaleString('en-IN')}
+              </span>
+            </>
+          )}
+        </button>
+      </div>
+
+      <div className="lg:col-span-5 bg-white rounded-3xl p-6 border border-beige shadow-sacred space-y-4 h-fit">
+        <h3 className="font-heading font-bold text-base text-maroon border-b border-beige pb-3">
+          Authoritative Order Summary
+        </h3>
+
+        <div className="space-y-2 text-xs text-brown/85">
+          <div className="flex justify-between">
+            <span>Devotee</span>
+            <span className="font-bold">
+              {user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : ''}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span>Pooja</span>
+            <span className="font-bold text-maroon">{pricing?.pujaTitle || pujaTitle}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Pandit</span>
+            <span className="font-semibold">{pricing?.panditName || panditName}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Kit</span>
+            <span className="font-semibold">{pricing?.kitName || 'Standard'}</span>
+          </div>
+          <div className="flex items-start gap-1.5 pt-2 border-t border-beige">
+            <Calendar className="w-3.5 h-3.5 text-gold-600 shrink-0 mt-0.5" />
+            <span>
+              {pujaDate} • {pujaSlot}
+            </span>
+          </div>
+          <div className="flex items-start gap-1.5">
+            <MapPin className="w-3.5 h-3.5 text-gold-600 shrink-0 mt-0.5" />
+            <span>
+              {venueAddress}, {venueCity} - {venuePincode}
+            </span>
+          </div>
+        </div>
+
+        {pricing && (
+          <div className="pt-3 border-t border-beige space-y-2 text-xs">
+            <div className="flex justify-between">
+              <span>Puja Base Charges</span>
+              <span>₹{Number(pricing.pujaBaseCharges).toLocaleString('en-IN')}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Pandit Dakshina</span>
+              <span>
+                {pricing.panditDakshina > 0
+                  ? `+₹${Number(pricing.panditDakshina).toLocaleString('en-IN')}`
+                  : 'Included'}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>Kit Charges</span>
+              <span>₹{Number(pricing.kitCharges).toLocaleString('en-IN')}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Travel Charges</span>
+              <span>₹{Number(pricing.travelCharges).toLocaleString('en-IN')}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Other / Platform Charges</span>
+              <span>
+                ₹{(Number(pricing.additionalCharges) + Number(pricing.platformFee)).toLocaleString('en-IN')}
+              </span>
+            </div>
+            {pricing.discountAmount > 0 && (
+              <div className="flex justify-between text-emerald-700 font-bold">
+                <span>Discount</span>
+                <span>-₹{Number(pricing.discountAmount).toLocaleString('en-IN')}</span>
+              </div>
+            )}
+            <div className="flex justify-between pt-2 border-t border-beige text-base font-bold text-maroon">
+              <span>Total Payable</span>
+              <span>₹{Number(pricing.finalPayableAmount).toLocaleString('en-IN')}</span>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -473,13 +411,17 @@ export default function CheckoutPage() {
   return (
     <div className="min-h-screen flex flex-col bg-ivory text-brown">
       <Navbar />
-
-      <main className="max-w-xl mx-auto px-4 py-12 flex-1 w-full">
-        <Suspense fallback={<div className="text-center py-12 text-sm text-brown/60">Loading sacred checkout...</div>}>
+      <main className="flex-1 py-10 px-4 sm:px-6 lg:px-8">
+        <Suspense
+          fallback={
+            <div className="py-20 flex items-center justify-center text-maroon">
+              <Loader2 className="w-6 h-6 animate-spin" />
+            </div>
+          }
+        >
           <CheckoutContent />
         </Suspense>
       </main>
-
       <Footer />
     </div>
   );

@@ -15,6 +15,7 @@ import { colors } from '../../theme/colors';
 import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { DevSutraLogo } from '../../components/common/DevSutraLogo';
 import { OTPWidget, DefaultWidget } from '@msg91comm/sendotp-react-native';
 
@@ -37,9 +38,19 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
   onBack,
   onLoginSuccess,
 }) => {
-  const { loginCustomerWithWidgetToken, sendCustomerOtp, loginCustomerWithOtp } = useAuth();
+  const {
+    loginCustomer,
+    loginCustomerWithWidgetToken,
+    sendCustomerOtp,
+    loginCustomerWithOtp,
+  } = useAuth();
+  const { t } = useLanguage();
 
-  // Mobile OTP States
+  // Auth mode & inputs
+  const [authMode, setAuthMode] = useState<'otp' | 'password'>('otp');
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
@@ -67,7 +78,11 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
         setLoading(true);
         setError(null);
         setSuccess('Mobile verified! Signing in to DevSutra...');
-        const res = await loginCustomerWithWidgetToken(formattedPhone, accessToken);
+        const res = await loginCustomerWithWidgetToken(
+          formattedPhone,
+          accessToken,
+          fullName.trim() || undefined,
+        );
         if (res.user?.role === 'PANDIT') {
           setSuccess(`Namaste Pt. ${res.user.firstName || ''}! Redirecting to Pandit Portal...`);
         } else {
@@ -126,6 +141,26 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
       return `+91 ${last10.slice(0, 2)}******${last10.slice(-2)}`;
     }
     return val;
+  };
+
+  const handlePasswordLogin = async () => {
+    if (loading) return;
+    setError(null);
+    setSuccess(null);
+    if (!emailInput.trim() || !passwordInput) {
+      setError('Please enter your email/mobile and password.');
+      return;
+    }
+    try {
+      setLoading(true);
+      const res = await loginCustomer(emailInput.trim(), passwordInput);
+      setSuccess('Welcome back to DevSutra!');
+      onLoginSuccess(res.user, false);
+    } catch (err: any) {
+      setError(err?.message || 'Sign in failed. Please check your credentials.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   // 1. Send OTP Request (Mobile OTP with explicit 4-digit parameter)
@@ -226,7 +261,11 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
 
       // Handle Invisible OTP / Direct Verification
       if (directToken) {
-        const res = await loginCustomerWithWidgetToken(formattedPhone, directToken);
+        const res = await loginCustomerWithWidgetToken(
+          formattedPhone,
+          directToken,
+          fullName.trim() || undefined,
+        );
         if (res.user?.role === 'PANDIT') {
           setSuccess(`Namaste Pt. ${res.user.firstName || ''}! Redirecting to Pandit Portal...`);
         } else {
@@ -290,7 +329,12 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
 
       // Path A: If dispatched via Backend, verify directly through NestJS Backend
       if (reqId === 'BACKEND_SENT' || reqId.startsWith('backend')) {
-        const res = await loginCustomerWithOtp(cleanPhone, cleanOtp, undefined, reqId);
+        const res = await loginCustomerWithOtp(
+          cleanPhone,
+          cleanOtp,
+          fullName.trim() || undefined,
+          reqId,
+        );
         verifiedUser = res.user;
         isNew = Boolean(res.isNewCustomer);
       } else {
@@ -336,7 +380,11 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
         // Validate access token with backend if SDK returned it
         if (accessToken) {
           try {
-            const res = await loginCustomerWithWidgetToken(cleanPhone, accessToken);
+            const res = await loginCustomerWithWidgetToken(
+              cleanPhone,
+              accessToken,
+              fullName.trim() || undefined,
+            );
             verifiedUser = res.user;
             isNew = Boolean(res.isNewCustomer);
           } catch (widgetErr) {
@@ -346,7 +394,12 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
 
         // If client SDK verify failed or token verification failed, verify via backend server API
         if (clientVerifyFailed || !verifiedUser) {
-          const res = await loginCustomerWithOtp(cleanPhone, cleanOtp, undefined, reqId);
+          const res = await loginCustomerWithOtp(
+            cleanPhone,
+            cleanOtp,
+            fullName.trim() || undefined,
+            reqId,
+          );
           verifiedUser = res.user;
           isNew = Boolean(res.isNewCustomer);
         }
@@ -466,7 +519,7 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
           <TouchableOpacity onPress={onBack} style={styles.backBtn} accessibilityLabel="Back">
             <Ionicons name="arrow-back" size={20} color={colors.primary} />
           </TouchableOpacity>
-          <Text style={styles.topBarTitle}>Devotee Sign In</Text>
+          <Text style={styles.topBarTitle}>{t('login_topbar')}</Text>
           <View style={{ width: 36 }} />
         </View>
 
@@ -479,10 +532,8 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
           <View style={styles.header}>
             <DevSutraLogo variant="vertical" size="md" />
             <Text style={styles.mantraText}>॥ ॐ श्री गणेशाय नमः ॥</Text>
-            <Text style={styles.title}>Welcome to DevSutra</Text>
-            <Text style={styles.subtitle}>
-              Sign in with your mobile number to book certified Vedic priests, sacred rituals & pure samagri.
-            </Text>
+            <Text style={styles.title}>{t('welcome_title')}</Text>
+            <Text style={styles.subtitle}>{t('login_subtitle')}</Text>
           </View>
 
           {/* Error Message Box */}
@@ -501,13 +552,81 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
             </View>
           )}
 
-          {/* Main Mobile OTP Card */}
+          {/* Main Auth Card */}
           <View style={styles.formCard}>
-            {!otpSent ? (
-              // Step 1: Mobile Number Input + Send OTP
+            <View style={styles.modeTabsRow}>
+              <TouchableOpacity
+                style={[styles.modeTabBtn, authMode === 'otp' && styles.modeTabBtnActive]}
+                onPress={() => {
+                  setAuthMode('otp');
+                  setError(null);
+                }}
+              >
+                <Text style={[styles.modeTabText, authMode === 'otp' && styles.modeTabTextActive]}>
+                  {t('login_tab_otp')}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modeTabBtn, authMode === 'password' && styles.modeTabBtnActive]}
+                onPress={() => {
+                  setAuthMode('password');
+                  setError(null);
+                }}
+              >
+                <Text
+                  style={[styles.modeTabText, authMode === 'password' && styles.modeTabTextActive]}
+                >
+                  {t('login_tab_password')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {authMode === 'password' ? (
               <View>
+                <Input
+                  label={t('login_email_label')}
+                  placeholder="devotee@example.com"
+                  value={emailInput}
+                  onChangeText={setEmailInput}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  leftIcon="mail-outline"
+                  editable={!loading}
+                />
+                <Input
+                  label={t('login_password_label')}
+                  placeholder="••••••••"
+                  value={passwordInput}
+                  onChangeText={setPasswordInput}
+                  secureTextEntry
+                  leftIcon="lock-closed-outline"
+                  editable={!loading}
+                />
+                <Button
+                  title={t('login_signin_btn')}
+                  variant="primary"
+                  size="lg"
+                  loading={loading}
+                  disabled={loading}
+                  onPress={handlePasswordLogin}
+                  icon={<Ionicons name="log-in-outline" size={18} color={colors.textWhite} />}
+                  style={{ marginTop: 10 }}
+                />
+              </View>
+            ) : !otpSent ? (
+              // Step 1: Optional Name + Mobile Number Input + Send OTP
+              <View>
+                <Input
+                  label={t('login_name_label')}
+                  placeholder={t('login_name_placeholder')}
+                  value={fullName}
+                  onChangeText={setFullName}
+                  leftIcon="person-outline"
+                  editable={!loading}
+                />
+
                 <View style={styles.phoneInputGroup}>
-                  <Text style={styles.phoneLabel}>Mobile Number *</Text>
+                  <Text style={styles.phoneLabel}>{t('login_mobile_label')}</Text>
                   <View style={styles.phoneInputRow}>
                     <View style={styles.countryCodeBadge}>
                       <Text style={styles.countryCodeText}>🇮🇳 +91</Text>
@@ -525,7 +644,6 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
                       keyboardType="phone-pad"
                       maxLength={10}
                       editable={!loading}
-                      autoFocus
                     />
                   </View>
                 </View>
@@ -536,13 +654,11 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
                     size={15}
                     color={colors.goldDark}
                   />
-                  <Text style={styles.infoRowText}>
-                    We will send a 4-digit SMS verification code to your Indian mobile number via MSG91.
-                  </Text>
+                  <Text style={styles.infoRowText}>{t('login_sms_info')}</Text>
                 </View>
 
                 <Button
-                  title="Send 4-Digit OTP"
+                  title={t('login_send_otp')}
                   variant="primary"
                   size="lg"
                   loading={loading}
@@ -568,7 +684,7 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
                   style={{ marginTop: 14, alignItems: 'center', paddingVertical: 4 }}
                 >
                   <Text style={{ fontSize: 13, color: colors.primary, fontWeight: '600' }}>
-                    Or verify via Official MSG91 Widget
+                    {t('login_widget_btn')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -577,7 +693,7 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
               <View>
                 <View style={styles.verifyTargetBox}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.verifyTargetLabel}>SMS verification code sent to:</Text>
+                    <Text style={styles.verifyTargetLabel}>SMS:</Text>
                     <Text style={styles.verifyTargetEmail}>{maskPhone(`+91${phone}`)}</Text>
                   </View>
                   <TouchableOpacity
@@ -593,12 +709,12 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
                     disabled={loading}
                   >
                     <Ionicons name="pencil" size={13} color={colors.primary} />
-                    <Text style={styles.editTargetBtnText}>Change</Text>
+                    <Text style={styles.editTargetBtnText}>{t('login_change')}</Text>
                   </TouchableOpacity>
                 </View>
 
                 <Input
-                  label="Enter 4-Digit Verification Code (४-अंकी OTP) *"
+                  label={t('login_enter_otp')}
                   placeholder="• • • •"
                   value={otp}
                   onChangeText={(val) => {
@@ -614,7 +730,7 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
                 />
 
                 <Button
-                  title="Verify OTP"
+                  title={t('login_verify_otp')}
                   variant="primary"
                   size="lg"
                   loading={loading}
@@ -629,7 +745,9 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
                   {cooldown > 0 ? (
                     <View style={styles.cooldownWrap}>
                       <Ionicons name="time-outline" size={14} color={colors.textLight} />
-                      <Text style={styles.cooldownText}>Resend SMS in {cooldown}s</Text>
+                      <Text style={styles.cooldownText}>
+                        {t('login_resend_in', { sec: cooldown })}
+                      </Text>
                     </View>
                   ) : (
                     <TouchableOpacity
@@ -638,7 +756,7 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
                       style={styles.resendBtn}
                     >
                       <Ionicons name="refresh" size={14} color={colors.primary} />
-                      <Text style={styles.resendLink}>Resend SMS Code</Text>
+                      <Text style={styles.resendLink}>{t('login_resend_btn')}</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -919,5 +1037,30 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     color: colors.textLight,
     textAlign: 'center',
+  },
+  modeTabsRow: {
+    flexDirection: 'row',
+    backgroundColor: '#F5EFE6',
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 16,
+    gap: 4,
+  },
+  modeTabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 9,
+    alignItems: 'center',
+  },
+  modeTabBtnActive: {
+    backgroundColor: colors.primary,
+  },
+  modeTabText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colors.textLight,
+  },
+  modeTabTextActive: {
+    color: '#FFFFFF',
   },
 });

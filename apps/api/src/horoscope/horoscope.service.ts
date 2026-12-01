@@ -1,0 +1,555 @@
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { resolveBirthCoordinates } from './city-coordinates';
+import {
+  calculateVedicKundali,
+  generatePersonalizedDailyHoroscope,
+  KundaliChartResult,
+  PersonalizedHoroscopeResult,
+  PlanetKey,
+} from './vedic-astrology.engine';
+
+export interface SaveBirthDetailsInput {
+  birthDate: string; // YYYY-MM-DD
+  birthTime: string; // HH:mm
+  birthPlace: string;
+  birthLatitude?: number;
+  birthLongitude?: number;
+  birthTimezone?: string;
+  gender?: string;
+  fullName?: string;
+}
+
+@Injectable()
+export class HoroscopeService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private resolveProfileDisplayName(profile: any): {
+    firstName: string;
+    lastName: string;
+    fullName: string;
+  } {
+    const rawFirst = (profile?.firstName || '').trim();
+    const rawLast = (profile?.lastName || '').trim();
+    const isDefaultDevotee = !rawFirst || rawFirst.toLowerCase() === 'devotee';
+    const addrFullName = (profile?.addresses?.[0]?.fullName || '').trim();
+
+    if (
+      isDefaultDevotee &&
+      addrFullName &&
+      addrFullName.toLowerCase() !== 'devotee' &&
+      addrFullName.toLowerCase() !== 'sacred devotee'
+    ) {
+      const parts = addrFullName.split(/\s+/);
+      const firstName = parts[0] || 'Devotee';
+      const lastName = parts.slice(1).join(' ');
+      return {
+        firstName,
+        lastName,
+        fullName: `${firstName} ${lastName}`.trim(),
+      };
+    }
+
+    const fullName = `${rawFirst} ${rawLast}`.trim() || 'Devotee';
+    return {
+      firstName: rawFirst || 'Devotee',
+      lastName: rawLast,
+      fullName,
+    };
+  }
+
+  private async ensureCustomerProfile(userId: string) {
+    let profile = await this.prisma.customerProfile.findUnique({
+      where: { userId },
+      include: {
+        user: { select: { id: true, email: true, phoneNumber: true } },
+        kundali: true,
+        addresses: { orderBy: { isDefault: 'desc' } },
+      },
+    });
+
+    if (!profile) {
+      const user = await this.prisma.user.findUnique({ where: { id: userId } });
+      if (!user) throw new NotFoundException('Customer user account not found.');
+      profile = await this.prisma.customerProfile.create({
+        data: {
+          userId,
+          firstName: user.email.split('@')[0] || 'Devotee',
+          lastName: '',
+        },
+        include: {
+          user: { select: { id: true, email: true, phoneNumber: true } },
+          kundali: true,
+          addresses: { orderBy: { isDefault: 'desc' } },
+        },
+      });
+    } else if (!profile.firstName || profile.firstName.trim().toLowerCase() === 'devotee') {
+      const resolved = this.resolveProfileDisplayName(profile);
+      if (resolved.firstName.toLowerCase() !== 'devotee') {
+        profile = await this.prisma.customerProfile.update({
+          where: { id: profile.id },
+          data: {
+            firstName: resolved.firstName,
+            lastName: resolved.lastName,
+          },
+          include: {
+            user: { select: { id: true, email: true, phoneNumber: true } },
+            kundali: true,
+            addresses: { orderBy: { isDefault: 'desc' } },
+          },
+        });
+      }
+    }
+
+    return profile;
+  }
+
+  /**
+   * Save or update authenticated customer's birth details & compute real Vedic Kundali
+   */
+  async saveBirthDetails(userId: string, input: SaveBirthDetailsInput) {
+    const birthDateStr = (input.birthDate || '').trim();
+    const birthTimeStr = (input.birthTime || '').trim();
+    const birthPlaceStr = (input.birthPlace || '').trim();
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDateStr)) {
+      throw new BadRequestException('Birth date must be in YYYY-MM-DD format.');
+    }
+    const parsedDate = new Date(`${birthDateStr}T00:00:00.000Z`);
+    if (isNaN(parsedDate.getTime())) {
+      throw new BadRequestException('Invalid birth date provided.');
+    }
+
+    if (!/^\d{1,2}:\d{2}$/.test(birthTimeStr)) {
+      throw new BadRequestException('Birth time must be in HH:mm (24-hour) format.');
+    }
+    const [hh, mm] = birthTimeStr.split(':').map(Number);
+    if (hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+      throw new BadRequestException('Birth time hours (00-23) or minutes (00-59) out of range.');
+    }
+    const normalizedTime = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+
+    if (birthPlaceStr.length < 2) {
+      throw new BadRequestException('Birth place / city is required.');
+    }
+
+    const profile = await this.ensureCustomerProfile(userId);
+    const trimmedName = (input.fullName || '').trim();
+    if (
+      trimmedName &&
+      trimmedName.toLowerCase() !== 'devotee' &&
+      trimmedName.toLowerCase() !== 'sacred devotee'
+    ) {
+      const parts = trimmedName.split(/\s+/);
+      const nextFirst = parts[0];
+      const nextLast = parts.slice(1).join(' ');
+      if (nextFirst && (nextFirst !== profile.firstName || nextLast !== profile.lastName)) {
+        await this.prisma.customerProfile.update({
+          where: { id: profile.id },
+          data: { firstName: nextFirst, lastName: nextLast },
+        });
+      }
+    }
+
+    const coords = resolveBirthCoordinates(
+      birthPlaceStr,
+      input.birthLatitude,
+      input.birthLongitude,
+      input.birthTimezone,
+    );
+
+    const chart = calculateVedicKundali({
+      birthDate: birthDateStr,
+      birthTime: normalizedTime,
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      timezoneOffsetHours: coords.timezoneOffsetHours,
+    });
+
+    const saved = await this.prisma.customerKundali.upsert({
+      where: { customerProfileId: profile.id },
+      update: {
+        birthDate: parsedDate,
+        birthTime: normalizedTime,
+        birthPlace: coords.name,
+        birthLatitude: coords.latitude,
+        birthLongitude: coords.longitude,
+        birthTimezone: coords.timezone,
+        gender: input.gender?.trim() || profile.kundali?.gender || null,
+        moonSign: chart.moonSign,
+        moonSignLord: chart.moonSignLord,
+        nakshatra: chart.nakshatra,
+        nakshatraPada: chart.nakshatraPada,
+        ascendant: chart.ascendant,
+        ascendantLord: chart.ascendantLord,
+        sunSign: chart.sunSign,
+        planetaryPositions: chart.planets as any,
+        houses: chart.houses as any,
+        doshaSummary: {
+          manglikDosh: chart.manglikDosh,
+          kaalSarpDosh: chart.kaalSarpDosh,
+          sadeSati: chart.sadeSati,
+          currentMahadasha: chart.currentMahadasha,
+          currentAntardasha: chart.currentAntardasha,
+        } as any,
+        isComplete: true,
+        calculatedAt: new Date(),
+      },
+      create: {
+        customerProfileId: profile.id,
+        birthDate: parsedDate,
+        birthTime: normalizedTime,
+        birthPlace: coords.name,
+        birthLatitude: coords.latitude,
+        birthLongitude: coords.longitude,
+        birthTimezone: coords.timezone,
+        gender: input.gender?.trim() || null,
+        moonSign: chart.moonSign,
+        moonSignLord: chart.moonSignLord,
+        nakshatra: chart.nakshatra,
+        nakshatraPada: chart.nakshatraPada,
+        ascendant: chart.ascendant,
+        ascendantLord: chart.ascendantLord,
+        sunSign: chart.sunSign,
+        planetaryPositions: chart.planets as any,
+        houses: chart.houses as any,
+        doshaSummary: {
+          manglikDosh: chart.manglikDosh,
+          kaalSarpDosh: chart.kaalSarpDosh,
+          sadeSati: chart.sadeSati,
+          currentMahadasha: chart.currentMahadasha,
+          currentAntardasha: chart.currentAntardasha,
+        } as any,
+        isComplete: true,
+        calculatedAt: new Date(),
+      },
+    });
+
+    return {
+      saved,
+      chart,
+    };
+  }
+
+  /**
+   * Evaluate a single Admin-configured astrological recommendation rule against real customer chart + transits
+   */
+  private evaluateRuleForChart(
+    rule: any,
+    chart: KundaliChartResult,
+    horoscope: PersonalizedHoroscopeResult,
+  ): { matched: boolean; factors: string[]; explanation: string } {
+    const planetKey = (rule.planet || '').toUpperCase() as PlanetKey;
+    const conditionType = (rule.conditionType || '').toUpperCase();
+    const config: any = rule.conditionConfig || {};
+    const natalPlanet = chart.planets.find((p) => p.planet === planetKey);
+    const transitPlanet = horoscope.transits.find((t) => t.planet === planetKey);
+
+    const factors: string[] = [];
+    let matched = false;
+
+    if (conditionType === 'DEBILITATED' && natalPlanet) {
+      if (natalPlanet.dignity === 'DEBILITATED') {
+        matched = true;
+        factors.push(`${natalPlanet.label} is debilitated in ${natalPlanet.signName} (House ${natalPlanet.house})`);
+      }
+    } else if (conditionType === 'TRIK_HOUSE' && natalPlanet) {
+      const targetHouses: number[] = Array.isArray(config.targetHouses) && config.targetHouses.length > 0
+        ? config.targetHouses
+        : [6, 8, 12];
+      if (targetHouses.includes(natalPlanet.house)) {
+        matched = true;
+        factors.push(`${natalPlanet.label} is placed in House ${natalPlanet.house} (${natalPlanet.signName})`);
+      }
+    } else if (conditionType === 'AFFLICTED' && natalPlanet) {
+      const matchTransit = Boolean(config.includeTransitStress) && transitPlanet?.effect === 'SENSITIVE';
+      const matchDasha = Boolean(config.includeDasha) &&
+        (chart.currentMahadasha.toUpperCase().includes(planetKey) ||
+          chart.currentAntardasha.toUpperCase().includes(planetKey));
+      if (natalPlanet.isAfflicted || natalPlanet.dignity === 'ENEMY' || matchTransit || matchDasha) {
+        matched = true;
+        if (natalPlanet.afflictionReasons.length > 0) {
+          factors.push(...natalPlanet.afflictionReasons);
+        } else if (natalPlanet.dignity === 'ENEMY') {
+          factors.push(`${natalPlanet.label} occupies an inimical sign (${natalPlanet.signName}) in House ${natalPlanet.house}`);
+        }
+        if (matchTransit && transitPlanet) {
+          factors.push(`Today's ${transitPlanet.label} transit in ${transitPlanet.transitSign} (House ${transitPlanet.houseFromMoon} from Rashi) adds sensitivity`);
+        }
+        if (matchDasha) {
+          factors.push(`Active planetary period: ${chart.currentMahadasha} Mahadasha / ${chart.currentAntardasha} Antardasha`);
+        }
+      }
+    } else if (conditionType === 'TRANSIT_STRESS' && transitPlanet) {
+      if (transitPlanet.effect === 'SENSITIVE') {
+        matched = true;
+        factors.push(transitPlanet.note);
+      }
+    } else if (conditionType === 'MANGLIK') {
+      if (chart.manglikDosh.status !== 'NONE') {
+        matched = true;
+        factors.push(chart.manglikDosh.explanation);
+      }
+    } else if (conditionType === 'KAAL_SARP') {
+      if (chart.kaalSarpDosh.present) {
+        matched = true;
+        factors.push(chart.kaalSarpDosh.explanation);
+      }
+    } else if (conditionType === 'SADE_SATI') {
+      if (chart.sadeSati.active || chart.sadeSati.phase.includes('Dhaiya')) {
+        matched = true;
+        factors.push(chart.sadeSati.explanation);
+      }
+    } else if (conditionType === 'DASHA') {
+      if (
+        chart.currentMahadasha.toUpperCase().includes(planetKey) ||
+        chart.currentAntardasha.toUpperCase().includes(planetKey)
+      ) {
+        matched = true;
+        factors.push(`Currently running ${chart.currentMahadasha} Mahadasha • ${chart.currentAntardasha} Antardasha`);
+      }
+    }
+
+    if (!matched) {
+      return { matched: false, factors: [], explanation: '' };
+    }
+
+    const explanation = `${rule.reasonTemplate} (${factors.join('; ')})`;
+    return { matched: true, factors, explanation };
+  }
+
+  /**
+   * Get authenticated customer's personalized horoscope, Kundali summary, and recommended pujas
+   */
+  async getMyHoroscope(userId: string) {
+    const profile = await this.ensureCustomerProfile(userId);
+    const kundali = profile.kundali;
+
+    const resolvedName = this.resolveProfileDisplayName(profile);
+    const fullName = resolvedName.fullName;
+    const missingFields: string[] = [];
+    if (!kundali?.birthDate) missingFields.push('birthDate');
+    if (!kundali?.birthTime) missingFields.push('birthTime');
+    if (!kundali?.birthPlace) missingFields.push('birthPlace');
+
+    if (!kundali || !kundali.isComplete || missingFields.length > 0) {
+      return {
+        profileComplete: false,
+        missingFields,
+        customer: {
+          id: profile.id,
+          userId: profile.userId,
+          fullName,
+          firstName: resolvedName.firstName,
+          lastName: resolvedName.lastName,
+          city: profile.city || profile.addresses?.[0]?.city || null,
+          state: profile.state || profile.addresses?.[0]?.state || null,
+        },
+        birthDetails: kundali
+          ? {
+              birthDate: kundali.birthDate ? kundali.birthDate.toISOString().split('T')[0] : null,
+              birthTime: kundali.birthTime,
+              birthPlace: kundali.birthPlace,
+              gender: kundali.gender,
+            }
+          : null,
+        kundali: null,
+        horoscope: null,
+        recommendations: [],
+        message:
+          'Complete your birth date, birth time, and birth place to unlock your authentic Vedic Kundali, daily personalized horoscope, and chart-backed pooja guidance.',
+      };
+    }
+
+    const birthDateStr = kundali.birthDate!.toISOString().split('T')[0];
+    const birthTimeStr = kundali.birthTime!;
+    const coords = resolveBirthCoordinates(
+      kundali.birthPlace!,
+      kundali.birthLatitude ? Number(kundali.birthLatitude) : undefined,
+      kundali.birthLongitude ? Number(kundali.birthLongitude) : undefined,
+      kundali.birthTimezone,
+    );
+
+    const chart = calculateVedicKundali({
+      birthDate: birthDateStr,
+      birthTime: birthTimeStr,
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      timezoneOffsetHours: coords.timezoneOffsetHours,
+    });
+
+    const horoscope = generatePersonalizedDailyHoroscope(chart, new Date());
+
+    // Fetch active admin-configured rules with full puja details and active kits
+    const activeRules = await this.prisma.horoscopeRecommendationRule.findMany({
+      where: {
+        isActive: true,
+        puja: { isActive: true, isDeleted: false },
+      },
+      include: {
+        puja: {
+          include: {
+            category: { select: { id: true, name: true, slug: true } },
+            kits: {
+              where: { isActive: true },
+              orderBy: { sortOrder: 'asc' },
+            },
+          },
+        },
+      },
+      orderBy: { priority: 'asc' },
+    });
+
+    const matchedEntries: Array<{
+      rule: any;
+      factors: string[];
+      explanation: string;
+    }> = [];
+    const seenPujaIds = new Set<string>();
+
+    for (const rule of activeRules) {
+      if (seenPujaIds.has(rule.pujaId)) continue;
+      const evaluation = this.evaluateRuleForChart(rule, chart, horoscope);
+      if (evaluation.matched) {
+        seenPujaIds.add(rule.pujaId);
+        matchedEntries.push({
+          rule,
+          factors: evaluation.factors,
+          explanation: evaluation.explanation,
+        });
+      }
+    }
+
+    const todayDateOnly = new Date(`${horoscope.date}T00:00:00.000Z`);
+    const recommendations = [];
+
+    for (const item of matchedEntries) {
+      const { rule, factors, explanation } = item;
+      const puja = rule.puja;
+
+      // Deduplicated log per customer + puja + date so analytics counts stay authentic
+      let log = await this.prisma.horoscopeRecommendationLog.findUnique({
+        where: {
+          customerProfileId_pujaId_generatedDate: {
+            customerProfileId: profile.id,
+            pujaId: puja.id,
+            generatedDate: todayDateOnly,
+          },
+        },
+      });
+
+      if (!log) {
+        log = await this.prisma.horoscopeRecommendationLog.create({
+          data: {
+            customerProfileId: profile.id,
+            ruleId: rule.id,
+            pujaId: puja.id,
+            chartFactors: factors,
+            explanation,
+            status: 'GENERATED',
+            generatedDate: todayDateOnly,
+          },
+        });
+      }
+
+      recommendations.push({
+        recommendationLogId: log.id,
+        ruleId: rule.id,
+        ruleTitle: rule.title,
+        planet: rule.planet,
+        conditionType: rule.conditionType,
+        whyRecommended: rule.reasonTemplate,
+        astrologicalExplanation: rule.astrologicalExplanation,
+        planetaryFactors: factors,
+        traditionalBenefits:
+          rule.traditionalBenefits?.length > 0
+            ? rule.traditionalBenefits
+            : puja.benefits || [],
+        puja: {
+          id: puja.id,
+          title: puja.title,
+          slug: puja.slug,
+          description: puja.description,
+          vidhi: puja.vidhi,
+          benefits: puja.benefits,
+          durationMinutes: puja.durationMinutes,
+          basePrice: Number(puja.basePrice),
+          samagriPrice: Number(puja.samagriPrice),
+          requiredSamagri: puja.requiredSamagri,
+          availableLocations: puja.availableLocations,
+          imageUrl: puja.imageUrl,
+          category: puja.category,
+          kits: puja.kits.map((k: any) => ({
+            id: k.id,
+            kitType: k.kitType,
+            name: k.name,
+            description: k.description,
+            price: Number(k.price),
+            includedItems: k.includedItems || [],
+            isAvailable: k.isAvailable,
+          })),
+        },
+      });
+    }
+
+    return {
+      profileComplete: true,
+      missingFields: [],
+      customer: {
+        id: profile.id,
+        userId: profile.userId,
+        fullName,
+        firstName: resolvedName.firstName,
+        lastName: resolvedName.lastName,
+        city: profile.city || profile.addresses?.[0]?.city || null,
+        state: profile.state || profile.addresses?.[0]?.state || null,
+      },
+      birthDetails: {
+        birthDate: birthDateStr,
+        birthTime: birthTimeStr,
+        birthPlace: kundali.birthPlace,
+        birthLatitude: kundali.birthLatitude ? Number(kundali.birthLatitude) : coords.latitude,
+        birthLongitude: kundali.birthLongitude ? Number(kundali.birthLongitude) : coords.longitude,
+        birthTimezone: kundali.birthTimezone || coords.timezone,
+        gender: kundali.gender,
+      },
+      kundali: chart,
+      horoscope,
+      recommendations,
+    };
+  }
+
+  /**
+   * Mark a recommendation log as SELECTED when customer clicks/explores recommended puja
+   */
+  async markRecommendationSelected(userId: string, logId: string) {
+    const profile = await this.ensureCustomerProfile(userId);
+    const log = await this.prisma.horoscopeRecommendationLog.findUnique({
+      where: { id: logId },
+    });
+
+    if (!log) {
+      throw new NotFoundException('Recommendation record not found.');
+    }
+    if (log.customerProfileId !== profile.id) {
+      throw new ForbiddenException('You cannot update another customer recommendation.');
+    }
+
+    if (log.status === 'BOOKED') {
+      return log;
+    }
+
+    return this.prisma.horoscopeRecommendationLog.update({
+      where: { id: logId },
+      data: {
+        status: 'SELECTED',
+        selectedAt: log.selectedAt || new Date(),
+      },
+    });
+  }
+}

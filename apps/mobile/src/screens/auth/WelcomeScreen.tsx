@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { Button } from '../../components/common/Button';
 import { DevSutraLogo } from '../../components/common/DevSutraLogo';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface WelcomeScreenProps {
   onSelectUser: () => void;
@@ -22,8 +23,11 @@ interface WelcomeScreenProps {
 export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   onSelectUser,
   onLanguagePress,
-  currentLanguage = 'English',
+  currentLanguage,
 }) => {
+  const { nativeLanguageName, t } = useLanguage();
+  const displayLang = currentLanguage || nativeLanguageName;
+
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar style="light" />
@@ -33,7 +37,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
           {onLanguagePress && (
             <View style={styles.langRow}>
               <Button
-                title={`🌐 ${currentLanguage}`}
+                title={`🌐 ${displayLang}`}
                 variant="outline"
                 size="sm"
                 onPress={onLanguagePress}
@@ -47,15 +51,13 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
             <DevSutraLogo variant="vertical" size="xl" />
           </View>
           <Text style={styles.mantraText}>॥ ॐ श्री गणेशाय नमः ॥</Text>
-          <Text style={styles.brandTagline}>Your Sacred Journey, Simplified.</Text>
-          <Text style={styles.heroDesc}>
-            India&apos;s premier platform for authentic Vedic rituals, certified pandits & shuddh samagri.
-          </Text>
+          <Text style={styles.brandTagline}>{t('welcome_tagline')}</Text>
+          <Text style={styles.heroDesc}>{t('welcome_desc')}</Text>
         </View>
 
         {/* Action Selection Cards - Customer User Entry Only */}
         <View style={styles.cardsSection}>
-          <Text style={styles.selectionPrompt}>Welcome to DevSutra</Text>
+          <Text style={styles.selectionPrompt}>{t('welcome_title')}</Text>
 
           {/* Devotee / Customer Single Entry Card */}
           <TouchableOpacity
@@ -68,15 +70,13 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                 <Ionicons name="person" size={24} color={colors.secondary} />
               </View>
               <View style={styles.cardTextCol}>
-                <Text style={styles.cardTitle}>I am User</Text>
-                <Text style={styles.cardSubtitle}>
-                  Book verified Vedic pandits, personalized rituals & certified samagri for your family.
-                </Text>
+                <Text style={styles.cardTitle}>{t('welcome_iam_user')}</Text>
+                <Text style={styles.cardSubtitle}>{t('welcome_user_desc')}</Text>
               </View>
             </View>
 
             <Button
-              title="I am User"
+              title={t('welcome_iam_user')}
               variant="primary"
               size="lg"
               onPress={onSelectUser}

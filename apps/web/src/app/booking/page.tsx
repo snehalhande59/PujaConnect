@@ -1,12 +1,11 @@
 'use client';
 
-import { Suspense, useState, useEffect } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { Suspense, useState, useEffect, useCallback } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import Image from 'next/image';
 import Navbar from '@/components/navbar/Navbar';
 import Footer from '@/components/layout/Footer';
-import { POPULAR_PUJA_CATEGORIES_DATA, FEATURED_PANDITS_DATA } from '@/lib/cultural-images';
+import { getClientToken, getSavedUserProfile } from '@/lib/auth';
 import {
   Calendar,
   Clock,
@@ -19,924 +18,983 @@ import {
   Sparkles,
   Award,
   CreditCard,
-  ShoppingBag,
   Flame,
-  UserCheck,
+  Star,
+  Loader2,
+  AlertCircle,
+  Eye,
+  X,
 } from 'lucide-react';
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || 'https://pujaconnect-api-he9b.onrender.com/api/v1';
 
 function BookingContent() {
   const searchParams = useSearchParams();
-  const [currentStep, setCurrentStep] = useState(1);
+  const router = useRouter();
 
-  // Booking Form State
-  const [selectedPujaSlug, setSelectedPujaSlug] = useState('griha-pravesh-puja');
-  const [calMonthIndex, setCalMonthIndex] = useState<0 | 1>(0); // 0: Nov 2026, 1: Dec 2026
-  const [selectedDay, setSelectedDay] = useState(20);
-  const [pujaDate, setPujaDate] = useState('2026-11-20');
-  const [timeSlot, setTimeSlot] = useState('09:30 AM (Shubh Choghadiya)');
+  const initialPujaSlug =
+    searchParams.get('puja') || searchParams.get('service') || searchParams.get('slug') || '';
+  const initialKitId = searchParams.get('kitId') || '';
+  const initialPanditId = searchParams.get('panditId') || searchParams.get('pandit') || '';
+  const initialCity = searchParams.get('city') || '';
+  const initialDate = searchParams.get('date') || new Date(Date.now() + 86400000).toISOString().split('T')[0];
+  const recommendationLogId = searchParams.get('recommendationLogId') || '';
 
-  // Dynamic PostgreSQL Pandits & Pujas
-  const [panditsList, setPanditsList] = useState<any[]>(FEATURED_PANDITS_DATA);
-  const [pujasList, setPujasList] = useState<any[]>(POPULAR_PUJA_CATEGORIES_DATA);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [customerName, setCustomerName] = useState<string>('Devotee');
 
-  // Initialize from searchParams
+  // Catalog & Selection State
+  const [pujas, setPujas] = useState<any[]>([]);
+  const [loadingPujas, setLoadingPujas] = useState(true);
+  const [selectedPujaSlug, setSelectedPujaSlug] = useState<string>(initialPujaSlug);
+  const [selectedPuja, setSelectedPuja] = useState<any>(null);
+  const [selectedKitId, setSelectedKitId] = useState<string>(initialKitId);
+
+  // Location & Date State
+  const [city, setCity] = useState<string>(initialCity || 'Pune');
+  const [venueAddress, setVenueAddress] = useState<string>('');
+  const [pincode, setPincode] = useState<string>('411004');
+  const [pujaDate, setPujaDate] = useState<string>(initialDate);
+  const [pujaLanguage, setPujaLanguage] = useState<string>('Marathi');
+  const [specialInstructions, setSpecialInstructions] = useState<string>('');
+
+  // Pandits & Availability State
+  const [eligiblePandits, setEligiblePandits] = useState<any[]>([]);
+  const [loadingPandits, setLoadingPandits] = useState(false);
+  const [selectedPandit, setSelectedPandit] = useState<any>(null);
+  const [inspectPandit, setInspectPandit] = useState<any>(null);
+
+  const [availability, setAvailability] = useState<any>(null);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>('');
+
+  // Authoritative Backend Pricing Preview
+  const [couponCode, setCouponCode] = useState<string>('');
+  const [pricing, setPricing] = useState<any>(null);
+  const [loadingPricing, setLoadingPricing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Load authenticated user info & default saved address
   useEffect(() => {
-    const serviceParam = searchParams.get('service') || searchParams.get('puja') || searchParams.get('slug');
-    if (serviceParam) {
-      const match = POPULAR_PUJA_CATEGORIES_DATA.find(p => p.slug === serviceParam || p.name.toLowerCase().includes(serviceParam.toLowerCase()));
-      if (match) setSelectedPujaSlug(match.slug);
+    const profile = getSavedUserProfile();
+    const token = getClientToken();
+    if (profile) {
+      setCustomerName(`${profile.firstName || ''} ${profile.lastName || ''}`.trim() || 'Devotee');
     }
-    const panditParam = searchParams.get('panditId') || searchParams.get('pandit');
-    if (panditParam) {
-      setSelectedPanditId(panditParam);
+    if (token && profile?.role === 'CUSTOMER') {
+      fetch(`${API_BASE_URL}/customers/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => {
+          const cust = json?.data || json;
+          if (!cust) return;
+          setCustomerName(`${cust.firstName || ''} ${cust.lastName || ''}`.trim() || 'Devotee');
+          const defaultAddr = cust.addresses?.find((a: any) => a.isDefault) || cust.addresses?.[0];
+          if (!initialCity && (defaultAddr?.city || cust.city)) {
+            setCity(defaultAddr?.city || cust.city);
+          }
+          if (defaultAddr?.addressLine1) {
+            setVenueAddress(
+              [defaultAddr.addressLine1, defaultAddr.addressLine2].filter(Boolean).join(', '),
+            );
+          }
+          if (defaultAddr?.pincode || cust.pincode) {
+            setPincode(defaultAddr?.pincode || cust.pincode);
+          }
+        })
+        .catch(() => {});
     }
-    const cityParam = searchParams.get('city');
-    if (cityParam) setCity(cityParam);
-    const dateParam = searchParams.get('date');
-    if (dateParam && dateParam.includes('-')) {
-      setPujaDate(dateParam);
-      const parts = dateParam.split('-');
-      if (parts.length === 3) {
-        const d = parseInt(parts[2], 10);
-        if (!isNaN(d)) setSelectedDay(d);
-        if (parts[1] === '12') setCalMonthIndex(1);
-        else setCalMonthIndex(0);
-      }
-    }
+  }, [initialCity]);
 
-    // Fetch live Pandits from PostgreSQL
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'https://pujaconnect-api-he9b.onrender.com/api/v1';
-    fetch(`${apiBase}/pandits`)
+  // 1. Fetch all active pujas from DB
+  useEffect(() => {
+    setLoadingPujas(true);
+    fetch(`${API_BASE_URL}/pujas`)
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
-        const data = json?.data || json;
-        const fallbackPanditImages = [
-          '/images/pandits/pandit-acharya.jpg',
-          '/images/pandits/pandit-vidyadhar.jpg',
-          '/images/pandits/pandit-anant.jpg',
-          '/images/pandits/pandit-girish.jpg',
-          '/images/pandits/pandit-rameshwar.jpg',
-        ];
-        if (Array.isArray(data) && data.length > 0) {
-          const mapped = data.map((p: any, idx: number) => ({
-            id: p.id,
-            name: p.fullName || 'Vedic Pandit',
-            avatarUrl: p.avatarUrl || fallbackPanditImages[idx % fallbackPanditImages.length],
-            city: p.city || 'Pune',
-            experienceYears: p.experienceYears || 10,
-            languages: Array.isArray(p.languages) && p.languages.length > 0 ? p.languages : ['Marathi', 'Hindi', 'Sanskrit'],
-            specializations: Array.isArray(p.specializations) && p.specializations.length > 0 ? p.specializations : ['Vedic Rituals'],
-            baseDakshina: p.basePrice ? Number(p.basePrice) : 2100,
-            isAvailableToday: p.isAvailable ?? true,
-          }));
-          setPanditsList(mapped);
+        const list = Array.isArray(json) ? json : json?.data || [];
+        if (Array.isArray(list) && list.length > 0) {
+          setPujas(list);
+          const match = initialPujaSlug
+            ? list.find(
+                (p: any) =>
+                  p.slug === initialPujaSlug ||
+                  p.id === initialPujaSlug ||
+                  p.title.toLowerCase().includes(initialPujaSlug.toLowerCase()),
+              )
+            : null;
+          const target = match || list[0];
+          setSelectedPujaSlug(target.slug);
+          setSelectedPuja(target);
+        }
+      })
+      .catch(() => setError('Unable to load Puja services from backend API.'))
+      .finally(() => setLoadingPujas(false));
+  }, [initialPujaSlug]);
+
+  // 2. Fetch full details + configured Puja Kits whenever selectedPujaSlug changes
+  useEffect(() => {
+    if (!selectedPujaSlug) return;
+    fetch(`${API_BASE_URL}/pujas/${encodeURIComponent(selectedPujaSlug)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        const detail = json?.data || json;
+        if (!detail) return;
+        setSelectedPuja(detail);
+        const kits = Array.isArray(detail.kits) ? detail.kits : [];
+        if (initialKitId && kits.some((k: any) => k.id === initialKitId)) {
+          setSelectedKitId(initialKitId);
+        } else {
+          const avail = kits.find((k: any) => k.isAvailable && k.kitType === 'BASIC') || kits[0];
+          setSelectedKitId(avail ? avail.id : '');
         }
       })
       .catch(() => {});
-  }, [searchParams]);
+  }, [selectedPujaSlug, initialKitId]);
 
-  // Custom Time AM/PM State
-  const [useCustomTime, setUseCustomTime] = useState(false);
-  const [customHour, setCustomHour] = useState('09');
-  const [customMinute, setCustomMinute] = useState('30');
-  const [customAmPm, setCustomAmPm] = useState<'AM' | 'PM'>('AM');
+  // 3. Fetch eligible verified Pandits when puja, city, or date changes
+  const fetchEligiblePandits = useCallback(async () => {
+    if (!selectedPuja?.id) return;
+    try {
+      setLoadingPandits(true);
+      const q = new URLSearchParams();
+      q.set('pujaId', selectedPuja.id);
+      if (city.trim()) q.set('city', city.trim());
+      if (pujaDate) q.set('date', pujaDate);
 
-  const [addressLine, setAddressLine] = useState('Flat 402, Lotus Residency, Sector 62');
-  const [city, setCity] = useState('Pune');
-  const [pincode, setPincode] = useState('411005');
-  const [selectedPanditId, setSelectedPanditId] = useState('pandit-1');
-  const [includeSamagri, setIncludeSamagri] = useState(true);
-  const [specialInstructions, setSpecialInstructions] = useState('');
+      const res = await fetch(`${API_BASE_URL}/pandits?${q.toString()}`);
+      if (res.ok) {
+        const json = await res.json();
+        const list = Array.isArray(json) ? json : json?.data || [];
+        setEligiblePandits(list);
+        if (initialPanditId) {
+          const found = list.find((p: any) => p.id === initialPanditId);
+          if (found) setSelectedPandit(found);
+        } else if (list.length > 0 && (!selectedPandit || !list.some((p: any) => p.id === selectedPandit.id))) {
+          setSelectedPandit(list[0]);
+        } else if (list.length === 0) {
+          setSelectedPandit(null);
+        }
+      }
+    } catch {
+      setEligiblePandits([]);
+    } finally {
+      setLoadingPandits(false);
+    }
+  }, [selectedPuja?.id, city, pujaDate, initialPanditId]);
 
-  const handleSelectDay = (day: number) => {
-    setSelectedDay(day);
-    const mStr = calMonthIndex === 0 ? '11' : '12';
-    const dStr = day < 10 ? `0${day}` : `${day}`;
-    setPujaDate(`2026-${mStr}-${dStr}`);
+  useEffect(() => {
+    fetchEligiblePandits();
+  }, [fetchEligiblePandits]);
+
+  // 4. Fetch real slot availability for the selected Pandit & Date
+  useEffect(() => {
+    if (!selectedPandit?.id || !pujaDate) {
+      setAvailability(null);
+      return;
+    }
+    setLoadingSlots(true);
+    setSelectedTimeSlot('');
+    fetch(
+      `${API_BASE_URL}/availability/pandit/${encodeURIComponent(selectedPandit.id)}?date=${encodeURIComponent(pujaDate)}`,
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        const av = json?.data || json;
+        setAvailability(av);
+        const firstOpen = av?.slots?.find((s: any) => s.available);
+        if (firstOpen) {
+          setSelectedTimeSlot(firstOpen.label);
+        }
+      })
+      .catch(() => setAvailability(null))
+      .finally(() => setLoadingSlots(false));
+  }, [selectedPandit?.id, pujaDate]);
+
+  // 5. Fetch authoritative backend pricing preview whenever puja, pandit, kit, or coupon changes
+  const refreshPricing = useCallback(async () => {
+    if (!selectedPuja?.id) return;
+    try {
+      setLoadingPricing(true);
+      const res = await fetch(`${API_BASE_URL}/bookings/preview-price`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pujaId: selectedPuja.id,
+          panditProfileId: selectedPandit?.id || undefined,
+          pujaKitId: selectedKitId || undefined,
+          couponCode: couponCode.trim() || undefined,
+        }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        setPricing(json?.data || json);
+      }
+    } catch {
+      // ignore transient error
+    } finally {
+      setLoadingPricing(false);
+    }
+  }, [selectedPuja?.id, selectedPandit?.id, selectedKitId, couponCode]);
+
+  useEffect(() => {
+    refreshPricing();
+  }, [refreshPricing]);
+
+  const handleProceedToCheckout = () => {
+    setError(null);
+    if (!selectedPuja) {
+      setError('Please select a Pooja service.');
+      return;
+    }
+    if (!selectedPandit) {
+      setError('Please select an eligible verified Pandit.');
+      return;
+    }
+    if (!selectedTimeSlot) {
+      setError('Please select an available time slot.');
+      return;
+    }
+    if (!venueAddress.trim() || !city.trim() || !pincode.trim()) {
+      setError('Please provide complete venue address, city, and pincode.');
+      return;
+    }
+
+    const token = getClientToken();
+    const user = getSavedUserProfile();
+    if (!token || !user) {
+      const nextUrl = `/booking?puja=${encodeURIComponent(selectedPuja.slug)}${selectedKitId ? `&kitId=${selectedKitId}` : ''}${recommendationLogId ? `&recommendationLogId=${recommendationLogId}` : ''}`;
+      router.push(`/customer/login?redirect=${encodeURIComponent(nextUrl)}`);
+      return;
+    }
+
+    const q = new URLSearchParams({
+      pujaId: selectedPuja.id,
+      puja: selectedPuja.slug,
+      title: selectedPuja.title,
+      panditId: selectedPandit.id,
+      panditName: selectedPandit.fullName,
+      date: pujaDate,
+      slot: selectedTimeSlot,
+      language: pujaLanguage,
+      city: city.trim(),
+      address: venueAddress.trim(),
+      pincode: pincode.trim(),
+      amount: String(pricing?.finalPayableAmount ?? selectedPuja.basePrice),
+    });
+    if (selectedKitId) q.set('kitId', selectedKitId);
+    if (couponCode.trim()) q.set('couponCode', couponCode.trim());
+    if (specialInstructions.trim()) q.set('notes', specialInstructions.trim());
+    if (recommendationLogId) q.set('recommendationLogId', recommendationLogId);
+
+    router.push(`/checkout?${q.toString()}`);
   };
 
-  const handleApplyCustomTime = (h: string, m: string, ampm: 'AM' | 'PM') => {
-    setCustomHour(h);
-    setCustomMinute(m);
-    setCustomAmPm(ampm);
-    setTimeSlot(`${h}:${m} ${ampm} (Custom Devotee Muhurat)`);
-  };
+  const kits: any[] = Array.isArray(selectedPuja?.kits) ? selectedPuja.kits : [];
+  const selectedKit = kits.find((k) => k.id === selectedKitId) || null;
 
-  const selectedPuja =
-    POPULAR_PUJA_CATEGORIES_DATA.find((p) => p.slug === selectedPujaSlug) ||
-    POPULAR_PUJA_CATEGORIES_DATA[0];
-
-  const selectedPandit =
-    panditsList.find((p) => p.id === selectedPanditId) ||
-    FEATURED_PANDITS_DATA.find((p) => p.id === selectedPanditId) ||
-    panditsList[0] ||
-    FEATURED_PANDITS_DATA[0];
-
-  // Shastric calculation per selection
-  const basePujaDakshina = 5100;
-  const samagriCost = includeSamagri ? 1899 : 0;
-  const platformSeva = 101; // Auspicious 101
-  const totalAmount = basePujaDakshina + samagriCost + platformSeva;
-
-  const stepsList = [
-    { num: 1, title: 'Select Puja', icon: Flame },
-    { num: 2, title: 'Date & Time', icon: Calendar },
-    { num: 3, title: 'Location', icon: MapPin },
-    { num: 4, title: 'Select Pandit', icon: Award },
-    { num: 5, title: 'Samagri Choice', icon: ShoppingBag },
-    { num: 6, title: 'Review Details', icon: CheckCircle2 },
-    { num: 7, title: 'Proceed Payment', icon: CreditCard },
+  const steps = [
+    { num: 1, title: 'Pooja & Kit', icon: Flame },
+    { num: 2, title: 'Date & Location', icon: MapPin },
+    { num: 3, title: 'Pandit & Slot', icon: Award },
+    { num: 4, title: 'Booking Summary', icon: CheckCircle2 },
   ];
 
   return (
     <div className="min-h-screen flex flex-col bg-ivory text-brown font-sans">
       <Navbar />
 
-      {/* Header Banner */}
-      <div className="bg-maroon-900 text-ivory py-12 border-b border-gold/40 relative overflow-hidden">
-        <div className="absolute inset-0 bg-sacred-pattern opacity-10" />
-        <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-2">
+      <div className="bg-maroon-900 text-ivory py-10 border-b border-gold/40">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold/15 border border-gold/40 text-gold-300 text-xs font-semibold">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>DevSutra Sacred Vedic Reservation</span>
+            <span>DevSutra Verified Vedic Reservation</span>
           </div>
           <h1 className="text-2xl sm:text-4xl font-heading font-bold text-ivory">
-            7-Step Puja Booking Journey
+            Complete Your Puja & Pandit Booking
           </h1>
-          <p className="text-xs sm:text-sm font-sans text-beige/85">
-            Transparent Shastric Dakshina with verified Gurukul Pandits and doorstep temple-grade samagri.
+          <p className="text-xs sm:text-sm text-beige/85">
+            Real database pricing, configured Puja Kits, eligible verified Pandits & live slot availability.
           </p>
         </div>
       </div>
 
-      {/* 7-Step Visual Progress Bar */}
-      <div className="bg-white border-b border-beige py-4 sticky top-20 z-20 shadow-sm overflow-x-auto">
-        <div className="max-w-5xl mx-auto px-4 flex items-center justify-between min-w-[680px]">
-          {stepsList.map((st) => (
-            <div
-              key={st.num}
+      {/* Step Indicator */}
+      <div className="bg-white border-b border-beige py-3.5 sticky top-20 z-20 shadow-xs overflow-x-auto">
+        <div className="max-w-5xl mx-auto px-4 flex items-center justify-between min-w-[540px]">
+          {steps.map((s) => (
+            <button
+              key={s.num}
+              type="button"
               onClick={() => {
-                // allow navigating to already completed steps
-                if (st.num < currentStep) setCurrentStep(st.num);
+                if (s.num <= step) setStep(s.num as any);
               }}
-              className={`flex items-center gap-2 cursor-pointer transition ${
-                currentStep === st.num
-                  ? 'text-maroon font-bold'
-                  : currentStep > st.num
+              className={`flex items-center gap-2 text-xs font-bold transition cursor-pointer ${
+                step === s.num
+                  ? 'text-maroon'
+                  : step > s.num
                   ? 'text-emerald-700'
-                  : 'text-brown/40'
+                  : 'text-brown/45'
               }`}
             >
-              <div
-                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition ${
-                  currentStep === st.num
-                    ? 'bg-maroon text-ivory shadow-sacred'
-                    : currentStep > st.num
+              <span
+                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
+                  step === s.num
+                    ? 'bg-maroon text-ivory'
+                    : step > s.num
                     ? 'bg-emerald-600 text-white'
-                    : 'bg-beige/60 text-brown/60'
+                    : 'bg-beige text-brown/60'
                 }`}
               >
-                {currentStep > st.num ? '✓' : st.num}
-              </div>
-              <span className="text-xs hidden sm:inline">{st.title}</span>
-            </div>
+                {step > s.num ? '✓' : s.num}
+              </span>
+              <span>{s.title}</span>
+            </button>
           ))}
         </div>
       </div>
 
-      {/* Booking Form Layout */}
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-1 w-full">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full">
+        {error && (
+          <div className="mb-6 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            <span>{error}</span>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Main Wizard Form Area (2 cols) */}
-          <div className="lg:col-span-2">
-            <div className="bg-white p-6 sm:p-8 rounded-3xl border border-beige shadow-sacred">
-              {/* STEP 1: SELECT PUJA */}
-              {currentStep === 1 && (
-                <div className="space-y-6">
-                  <div>
-                    <h3 className="font-heading font-bold text-lg text-maroon flex items-center gap-2">
-                      <Flame className="w-5 h-5 text-saffron" />
-                      Step 1: Select Sacred Ceremony
-                    </h3>
-                    <p className="text-xs text-brown/70 mt-1">
-                      Choose from our accredited catalog of Vedic pujas and havans.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-96 overflow-y-auto pr-1">
-                    {POPULAR_PUJA_CATEGORIES_DATA.map((p) => (
-                      <button
-                        type="button"
-                        key={p.slug}
-                        onClick={() => setSelectedPujaSlug(p.slug)}
-                        className={`p-3.5 rounded-2xl text-left border transition flex items-start gap-3 ${
-                          selectedPujaSlug === p.slug
-                            ? 'border-maroon bg-beige/30 ring-2 ring-maroon/20'
-                            : 'border-beige hover:border-gold'
-                        }`}
-                      >
-                        <div className="relative w-12 h-12 rounded-xl overflow-hidden bg-beige/40 shrink-0">
-                          <Image src={p.image} alt={p.name} fill className="object-cover" sizes="48px" />
-                        </div>
-                        <div>
-                          <p className="font-heading font-bold text-xs text-brown">{p.name}</p>
-                          <p className="text-[10px] font-devanagari text-gold-700">{p.devanagari}</p>
-                          <p className="text-[10px] text-brown/60 mt-0.5">{p.duration}</p>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="pt-4 border-t border-beige flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => setCurrentStep(2)}
-                      className="px-6 py-2.5 bg-maroon text-ivory font-semibold text-xs rounded-xl shadow-sacred hover:bg-maroon-800 transition flex items-center gap-2"
-                    >
-                      <span>Proceed to Date & Time</span>
-                      <ArrowRight className="w-4 h-4 text-gold-300" />
-                    </button>
-                  </div>
+          <div className="lg:col-span-2 bg-white rounded-3xl p-6 sm:p-8 border border-beige shadow-sacred space-y-6">
+            {/* STEP 1: POOJA & KIT SELECTION */}
+            {step === 1 && (
+              <div className="space-y-6">
+                <div>
+                  <h2 className="text-lg font-heading font-bold text-maroon">
+                    Step 1: Select Puja & Configured Puja Kit
+                  </h2>
+                  <p className="text-xs text-brown/70 mt-0.5">
+                    Prices and kit options are loaded directly from the verified DevSutra database.
+                  </p>
                 </div>
-              )}
 
-              {/* STEP 2: INTERACTIVE VEDIC CALENDAR & AM/PM TIME SELECTOR */}
-              {currentStep === 2 && (
-                <div className="space-y-6">
-                  <div>
-                    <h3 className="font-heading font-bold text-lg text-maroon flex items-center gap-2">
-                      <Calendar className="w-5 h-5 text-gold-600" />
-                      Step 2: Select Auspicious Date & Muhurat
-                    </h3>
-                    <p className="text-xs text-brown/70 mt-1">
-                      Choose an auspicious day from the Shastric calendar and pick preferred Choghadiya or custom AM/PM timing.
-                    </p>
+                {loadingPujas ? (
+                  <div className="py-10 flex items-center justify-center gap-2 text-xs text-maroon">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Loading pujas...</span>
                   </div>
-
-                  {/* Auspicious Selected Banner */}
-                  <div className="p-4 bg-amber-50 rounded-2xl border border-amber-300 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center text-maroon">
-                        <Calendar className="w-5 h-5 text-amber-700" />
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-bold text-amber-800 uppercase tracking-wide">Selected Sacred Muhurat</p>
-                        <p className="text-sm font-bold text-maroon">{pujaDate} • {timeSlot}</p>
-                      </div>
-                    </div>
-                    <span className="px-3 py-1 rounded-full bg-maroon text-ivory text-xs font-bold">
-                      शुभ मुहूर्त
-                    </span>
-                  </div>
-
-                  {/* Interactive Month & Calendar Grid */}
-                  <div className="p-5 bg-white rounded-2xl border border-beige shadow-sm space-y-4">
-                    {/* Month Header Navigation */}
-                    <div className="flex items-center justify-between pb-3 border-b border-beige">
-                      <button
-                        type="button"
-                        onClick={() => setCalMonthIndex(0)}
-                        disabled={calMonthIndex === 0}
-                        className={`p-2 rounded-lg border border-beige hover:border-gold text-brown text-xs transition ${calMonthIndex === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-ivory'}`}
+                ) : (
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-bold text-brown mb-1.5">
+                        Selected Pooja Service
+                      </label>
+                      <select
+                        value={selectedPujaSlug}
+                        onChange={(e) => setSelectedPujaSlug(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-ivory text-xs font-semibold text-maroon focus:outline-none focus:border-maroon"
                       >
-                        ← Previous
-                      </button>
-                      <h4 className="font-heading font-bold text-base text-brown">
-                        {calMonthIndex === 0 ? '2026 November' : '2026 December'}
-                      </h4>
-                      <button
-                        type="button"
-                        onClick={() => setCalMonthIndex(1)}
-                        disabled={calMonthIndex === 1}
-                        className={`p-2 rounded-lg border border-beige hover:border-gold text-brown text-xs transition ${calMonthIndex === 1 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-ivory'}`}
-                      >
-                        Next →
-                      </button>
+                        {pujas.map((p) => (
+                          <option key={p.id} value={p.slug}>
+                            {p.title} — ₹{Number(p.basePrice).toLocaleString('en-IN')} ({p.durationMinutes} mins)
+                          </option>
+                        ))}
+                      </select>
                     </div>
 
-                    {/* Day Names Row */}
-                    <div className="grid grid-cols-7 gap-1 text-center">
-                      {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
-                        <span key={d} className="text-xs font-bold text-brown/60 py-1">
-                          {d}
-                        </span>
-                      ))}
-                    </div>
+                    {selectedPuja && (
+                      <div className="p-4 rounded-2xl bg-ivory border border-beige text-xs space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-maroon text-sm">{selectedPuja.title}</span>
+                          <span className="font-bold text-maroon">
+                            ₹{Number(selectedPuja.basePrice).toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <p className="text-brown/80">{selectedPuja.description}</p>
+                      </div>
+                    )}
 
-                    {/* Calendar Days Grid */}
-                    <div className="space-y-1.5">
-                      {(calMonthIndex === 0
-                        ? [
-                            [null, null, null, null, null, null, 1],
-                            [2, 3, 4, 5, 6, 7, 8],
-                            [9, 10, 11, 12, 13, 14, 15],
-                            [16, 17, 18, 19, 20, 21, 22],
-                            [23, 24, 25, 26, 27, 28, 29],
-                            [30, null, null, null, null, null, null],
-                          ]
-                        : [
-                            [null, 1, 2, 3, 4, 5, 6],
-                            [7, 8, 9, 10, 11, 12, 13],
-                            [14, 15, 16, 17, 18, 19, 20],
-                            [21, 22, 23, 24, 25, 26, 27],
-                            [28, 29, 30, 31, null, null, null],
-                          ]
-                      ).map((week, wIdx) => (
-                        <div key={`w-${wIdx}`} className="grid grid-cols-7 gap-1 text-center">
-                          {week.map((day, dIdx) => {
-                            if (day === null) {
-                              return <div key={`empty-${dIdx}`} className="h-10" />;
-                            }
-
-                            const isMuhurat = (calMonthIndex === 0
-                              ? [5, 8, 12, 18, 19, 20, 21, 23, 24, 26, 28]
-                              : [2, 5, 9, 11, 15, 19, 23, 27, 30]
-                            ).includes(day);
-                            const isSelected = selectedDay === day;
-                            const isToday = calMonthIndex === 0 && day === 19;
-
+                    {/* Configured Kits for this Puja */}
+                    <div className="space-y-3 pt-2">
+                      <h3 className="text-sm font-heading font-bold text-maroon flex items-center gap-1.5">
+                        <Package className="w-4 h-4 text-gold-700" />
+                        <span>Select Puja Kit Option</span>
+                      </h3>
+                      {kits.length === 0 ? (
+                        <p className="text-xs text-brown/70">
+                          No additional samagri kits configured for this puja. Proceeding with standard Vidhi.
+                        </p>
+                      ) : (
+                        <div className="space-y-3">
+                          {kits.map((kit) => {
+                            const active = selectedKitId === kit.id;
+                            const items = Array.isArray(kit.includedItems) ? kit.includedItems : [];
                             return (
                               <button
+                                key={kit.id}
                                 type="button"
-                                key={`d-${day}`}
-                                onClick={() => handleSelectDay(day)}
-                                className={`h-10 rounded-xl relative flex items-center justify-center text-xs font-semibold transition ${
-                                  isSelected
-                                    ? 'bg-maroon text-ivory font-bold shadow-md scale-105'
-                                    : isToday
-                                    ? 'border-2 border-amber-600 text-amber-900 bg-amber-50/50'
-                                    : isMuhurat
-                                    ? 'hover:bg-amber-100/60 text-emerald-800 font-bold'
-                                    : 'hover:bg-ivory text-brown'
-                                }`}
+                                disabled={!kit.isAvailable}
+                                onClick={() => setSelectedKitId(kit.id)}
+                                className={`w-full text-left p-4 rounded-2xl border-2 transition cursor-pointer ${
+                                  active
+                                    ? 'border-maroon bg-ivory shadow-xs'
+                                    : 'border-beige bg-white hover:border-gold'
+                                } ${!kit.isAvailable ? 'opacity-50 cursor-not-allowed' : ''}`}
                               >
-                                <span>{day}</span>
-                                {isMuhurat && (
-                                  <span
-                                    className={`absolute bottom-1 w-1.5 h-1.5 rounded-full ${
-                                      isSelected ? 'bg-white' : 'bg-emerald-600'
-                                    }`}
-                                  />
+                                <div className="flex items-center justify-between gap-2 text-xs">
+                                  <span className="font-bold text-sm text-maroon">{kit.name}</span>
+                                  <span className="font-bold text-emerald-700">
+                                    {Number(kit.price) === 0
+                                      ? '₹0 (Included)'
+                                      : `+₹${Number(kit.price).toLocaleString('en-IN')}`}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-brown/75 mt-1">{kit.description}</p>
+                                {items.length > 0 && (
+                                  <p className="text-[11px] text-brown/70 mt-2">
+                                    <strong>Includes ({items.length}): </strong>
+                                    {items.map((it: any) => `${it.name || it}${it.quantity ? ` (${it.quantity})` : ''}`).join(', ')}
+                                  </p>
                                 )}
                               </button>
                             );
                           })}
                         </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-4 border-t border-beige flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setStep(2)}
+                    className="px-6 py-2.5 bg-maroon hover:bg-maroon-800 text-ivory font-bold text-xs rounded-xl shadow flex items-center gap-2 cursor-pointer"
+                  >
+                    <span>Next: Date & Venue</span>
+                    <ArrowRight className="w-4 h-4 text-gold-300" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 2: DATE & LOCATION */}
+            {step === 2 && (
+              <div className="space-y-6">
+                <div>
+                  <h2 className="text-lg font-heading font-bold text-maroon">
+                    Step 2: Ceremony Date & Service Location
+                  </h2>
+                  <p className="text-xs text-brown/70 mt-0.5">
+                    We filter Pandits who actively serve your city and are free on your selected date.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <label className="block font-bold text-brown mb-1">Ceremony Date *</label>
+                    <input
+                      type="date"
+                      min={new Date().toISOString().split('T')[0]}
+                      value={pujaDate}
+                      onChange={(e) => setPujaDate(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-ivory text-brown focus:outline-none focus:border-maroon"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-brown mb-1">Preferred Language *</label>
+                    <select
+                      value={pujaLanguage}
+                      onChange={(e) => setPujaLanguage(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-ivory text-brown focus:outline-none focus:border-maroon"
+                    >
+                      {['Marathi', 'Hindi', 'Sanskrit', 'Gujarati', 'English'].map((lang) => (
+                        <option key={lang} value={lang}>
+                          {lang}
+                        </option>
                       ))}
-                    </div>
-
-                    <div className="flex items-center justify-center gap-6 pt-2 text-[11px] text-brown/60 border-t border-beige">
-                      <span className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-600 inline-block" /> Auspicious Muhurat Day
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-amber-600 inline-block" /> Today
-                      </span>
-                    </div>
+                    </select>
                   </div>
-
-                  {/* Time Selector */}
-                  <div className="p-5 bg-white rounded-2xl border border-beige shadow-sm space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h4 className="font-heading font-bold text-sm text-brown">Preferred Timing & Muhurat</h4>
-                        <p className="text-[11px] text-brown/60">Choose a Vedic Choghadiya or customize exact AM/PM time</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setUseCustomTime(!useCustomTime)}
-                        className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition flex items-center gap-1.5 ${
-                          useCustomTime
-                            ? 'bg-maroon text-ivory border-maroon'
-                            : 'bg-ivory text-maroon border-gold hover:bg-gold/15'
-                        }`}
-                      >
-                        <Clock className="w-3.5 h-3.5" />
-                        <span>{useCustomTime ? 'Vedic Choghadiya Presets' : 'Custom AM / PM Picker'}</span>
-                      </button>
-                    </div>
-
-                    {useCustomTime ? (
-                      /* Custom AM/PM Picker */
-                      <div className="p-4 bg-ivory rounded-xl border border-beige space-y-3">
-                        <div className="flex items-center justify-between p-3 bg-white rounded-xl border border-beige">
-                          <span className="text-2xl font-mono font-bold text-maroon tracking-wider">
-                            {customHour}:{customMinute}
-                          </span>
-                          <div className="flex gap-1 bg-ivory p-1 rounded-lg border border-beige">
-                            <button
-                              type="button"
-                              onClick={() => handleApplyCustomTime(customHour, customMinute, 'AM')}
-                              className={`px-3 py-1 rounded text-xs font-bold transition ${
-                                customAmPm === 'AM' ? 'bg-maroon text-ivory' : 'text-brown hover:bg-beige'
-                              }`}
-                            >
-                              AM
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleApplyCustomTime(customHour, customMinute, 'PM')}
-                              className={`px-3 py-1 rounded text-xs font-bold transition ${
-                                customAmPm === 'PM' ? 'bg-maroon text-ivory' : 'text-brown hover:bg-beige'
-                              }`}
-                            >
-                              PM
-                            </button>
-                          </div>
-                        </div>
-
-                        <div>
-                          <span className="text-[11px] font-semibold text-brown/80 block mb-1.5">Select Hour (तास):</span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {['06', '07', '08', '09', '10', '11', '12', '01', '02', '03', '04', '05', '06', '07', '08'].map((h) => (
-                              <button
-                                type="button"
-                                key={`h-${h}`}
-                                onClick={() => handleApplyCustomTime(h, customMinute, customAmPm)}
-                                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                                  customHour === h
-                                    ? 'bg-maroon text-ivory'
-                                    : 'bg-white border border-beige hover:border-gold text-brown'
-                                }`}
-                              >
-                                {h}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div>
-                          <span className="text-[11px] font-semibold text-brown/80 block mb-1.5">Select Minute (मिनिटे):</span>
-                          <div className="flex gap-2">
-                            {['00', '15', '30', '45'].map((m) => (
-                              <button
-                                type="button"
-                                key={`m-${m}`}
-                                onClick={() => handleApplyCustomTime(customHour, m, customAmPm)}
-                                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition ${
-                                  customMinute === m
-                                    ? 'bg-maroon text-ivory'
-                                    : 'bg-white border border-beige hover:border-gold text-brown'
-                                }`}
-                              >
-                                :{m}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      /* Vedic Choghadiya Presets */
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {[
-                          { slot: '06:30 AM (Brahma Muhurat)', desc: 'Gayatri, Hawan & Anushthan' },
-                          { slot: '08:30 AM (Shubh Choghadiya)', desc: 'Satyanarayan & Griha Pravesh' },
-                          { slot: '10:00 AM (Amrit Muhurat)', desc: 'Supreme health & prosperity' },
-                          { slot: '11:45 AM (Abhijit Muhurat)', desc: 'Vishnu blessed supreme muhurat' },
-                          { slot: '02:30 PM (Labh Choghadiya)', desc: 'Commerce & wealth accumulation' },
-                          { slot: '05:30 PM (Sandhya Godhuli)', desc: 'Evening lamp & Kuldevi aradhana' },
-                          { slot: '07:15 PM (Pradosh Kaal)', desc: 'Shiva Rudrabhishek oblation' },
-                        ].map((item) => (
-                          <button
-                            type="button"
-                            key={item.slot}
-                            onClick={() => {
-                              setTimeSlot(item.slot);
-                              const [h, rest] = item.slot.split(':');
-                              const [m, ampm] = rest.split(' ');
-                              setCustomHour(h);
-                              setCustomMinute(m);
-                              setCustomAmPm(ampm as 'AM' | 'PM');
-                            }}
-                            className={`p-3 rounded-xl text-left border transition ${
-                              timeSlot.startsWith(item.slot.slice(0, 8))
-                                ? 'border-maroon bg-gold/15 font-bold text-maroon shadow-sm'
-                                : 'border-beige hover:border-gold/60 text-brown bg-ivory/40'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between">
-                              <span className="text-xs font-bold text-brown flex items-center gap-1.5">
-                                <Clock className="w-3.5 h-3.5 text-amber-600" />
-                                {item.slot}
-                              </span>
-                            </div>
-                            <p className="text-[10px] text-brown/60 mt-1">{item.desc}</p>
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                  <div>
+                    <label className="block font-bold text-brown mb-1">City *</label>
+                    <input
+                      type="text"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder="e.g. Pune, Varanasi, Bengaluru"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-ivory text-brown focus:outline-none focus:border-maroon"
+                    />
                   </div>
-
-                  <div className="pt-4 border-t border-beige flex justify-between">
-                    <button
-                      type="button"
-                      onClick={() => setCurrentStep(1)}
-                      className="px-5 py-2.5 border border-beige text-brown text-xs font-semibold rounded-xl"
-                    >
-                      Back
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentStep(3)}
-                      className="px-6 py-2.5 bg-maroon text-ivory font-semibold text-xs rounded-xl shadow-sacred hover:bg-maroon-800 transition flex items-center gap-2"
-                    >
-                      <span>Proceed to Location</span>
-                      <ArrowRight className="w-4 h-4 text-gold-300" />
-                    </button>
+                  <div>
+                    <label className="block font-bold text-brown mb-1">PIN Code *</label>
+                    <input
+                      type="text"
+                      value={pincode}
+                      onChange={(e) => setPincode(e.target.value)}
+                      placeholder="411004"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-ivory text-brown focus:outline-none focus:border-maroon"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block font-bold text-brown mb-1">Full Venue Address *</label>
+                    <input
+                      type="text"
+                      value={venueAddress}
+                      onChange={(e) => setVenueAddress(e.target.value)}
+                      placeholder="Flat / House No., Society, Street, Landmark"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-ivory text-brown focus:outline-none focus:border-maroon"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block font-bold text-brown mb-1">
+                      Gotra / Special Sankalp Instructions (Optional)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={specialInstructions}
+                      onChange={(e) => setSpecialInstructions(e.target.value)}
+                      placeholder="Enter Gotra, Kuldevta, or ceremony notes..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-beige bg-ivory text-brown focus:outline-none focus:border-maroon"
+                    />
                   </div>
                 </div>
-              )}
 
-              {/* STEP 3: ENTER LOCATION */}
-              {currentStep === 3 && (
-                <div className="space-y-6">
-                  <div>
-                    <h3 className="font-heading font-bold text-lg text-maroon flex items-center gap-2">
-                      <MapPin className="w-5 h-5 text-gold-600" />
-                      Step 3: Enter Ceremony Location
-                    </h3>
-                    <p className="text-xs text-brown/70 mt-1">
-                      Specify the residence, temple, or office venue for the Pandit&apos;s arrival.
-                    </p>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-brown mb-1.5">
-                        Address & Flat / House Number
-                      </label>
-                      <input
-                        type="text"
-                        value={addressLine}
-                        onChange={(e) => setAddressLine(e.target.value)}
-                        placeholder="House, street, apartment name, landmark"
-                        className="w-full px-4 py-2.5 rounded-xl border border-beige bg-ivory text-xs text-brown font-sans focus:outline-none focus:ring-2 focus:ring-maroon"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-brown mb-1.5">City</label>
-                        <input
-                          type="text"
-                          value={city}
-                          onChange={(e) => setCity(e.target.value)}
-                          className="w-full px-4 py-2.5 rounded-xl border border-beige bg-ivory text-xs text-brown font-sans focus:outline-none focus:ring-2 focus:ring-maroon"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-brown mb-1.5">Postal PIN Code</label>
-                        <input
-                          type="text"
-                          value={pincode}
-                          onChange={(e) => setPincode(e.target.value)}
-                          className="w-full px-4 py-2.5 rounded-xl border border-beige bg-ivory text-xs text-brown font-sans focus:outline-none focus:ring-2 focus:ring-maroon"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-4 border-t border-beige flex justify-between">
-                    <button
-                      type="button"
-                      onClick={() => setCurrentStep(2)}
-                      className="px-5 py-2.5 border border-beige text-brown text-xs font-semibold rounded-xl"
-                    >
-                      Back
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentStep(4)}
-                      className="px-6 py-2.5 bg-maroon text-ivory font-semibold text-xs rounded-xl shadow-sacred hover:bg-maroon-800 transition flex items-center gap-2"
-                    >
-                      <span>Proceed to Select Pandit</span>
-                      <ArrowRight className="w-4 h-4 text-gold-300" />
-                    </button>
-                  </div>
+                <div className="pt-4 border-t border-beige flex justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="px-5 py-2.5 border border-beige text-brown text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Back</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!venueAddress.trim() || !city.trim() || !pincode.trim()) {
+                        setError('Please enter complete venue address, city, and PIN code.');
+                        return;
+                      }
+                      setError(null);
+                      setStep(3);
+                    }}
+                    className="px-6 py-2.5 bg-maroon hover:bg-maroon-800 text-ivory font-bold text-xs rounded-xl shadow flex items-center gap-2 cursor-pointer"
+                  >
+                    <span>Next: Eligible Pandits & Slots</span>
+                    <ArrowRight className="w-4 h-4 text-gold-300" />
+                  </button>
                 </div>
-              )}
+              </div>
+            )}
 
-              {/* STEP 4: SELECT PANDIT */}
-              {currentStep === 4 && (
-                <div className="space-y-6">
-                  <div>
-                    <h3 className="font-heading font-bold text-lg text-maroon flex items-center gap-2">
-                      <Award className="w-5 h-5 text-gold-600" />
-                      Step 4: Select Your Verified Gurukul Pandit
-                    </h3>
-                    <p className="text-xs text-brown/70 mt-1">
-                      Pick your preferred Acharya from our verified scholars available in {city}.
+            {/* STEP 3: ELIGIBLE PANDIT SELECTION & REAL AVAILABILITY */}
+            {step === 3 && (
+              <div className="space-y-6">
+                <div>
+                  <h2 className="text-lg font-heading font-bold text-maroon">
+                    Step 3: Choose Eligible Pandit & Available Slot
+                  </h2>
+                  <p className="text-xs text-brown/70 mt-0.5">
+                    Showing verified, active Pandits eligible for {selectedPuja?.title} in {city}.
+                  </p>
+                </div>
+
+                {loadingPandits ? (
+                  <div className="py-8 flex items-center justify-center gap-2 text-xs text-maroon">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Checking verified Pandits for {city}...</span>
+                  </div>
+                ) : eligiblePandits.length === 0 ? (
+                  <div className="p-6 rounded-2xl bg-amber-50 border border-amber-200 text-xs space-y-2">
+                    <p className="font-bold text-amber-950">
+                      No verified Pandits matched for &ldquo;{city}&rdquo; on this ceremony.
+                    </p>
+                    <p className="text-amber-900">
+                      Try adjusting your city filter in Step 2 or choose a nearby major city (e.g., Pune, Varanasi, Ujjain, Bengaluru).
                     </p>
                   </div>
-
+                ) : (
                   <div className="space-y-3">
-                    {panditsList.map((pandit) => (
-                      <button
-                        type="button"
-                        key={pandit.id}
-                        onClick={() => setSelectedPanditId(pandit.id)}
-                        className={`w-full p-4 rounded-2xl text-left border transition flex items-center justify-between ${
-                          selectedPanditId === pandit.id
-                            ? 'border-maroon bg-beige/30 ring-2 ring-maroon/20'
-                            : 'border-beige hover:border-gold'
-                        }`}
-                      >
-                        <div className="flex items-center gap-4">
-                          <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-beige/30 border border-gold shrink-0">
-                            <Image src={pandit.avatarUrl} alt={pandit.name} fill className="object-cover" sizes="56px" />
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-1.5">
-                              <h4 className="font-heading font-bold text-sm text-brown">{pandit.name}</h4>
-                              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                    {eligiblePandits.map((p) => {
+                      const isSelected = selectedPandit?.id === p.id;
+                      return (
+                        <div
+                          key={p.id}
+                          onClick={() => setSelectedPandit(p)}
+                          className={`p-4 rounded-2xl border-2 transition cursor-pointer ${
+                            isSelected
+                              ? 'border-maroon bg-ivory shadow-xs'
+                              : 'border-beige bg-white hover:border-gold'
+                          }`}
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-bold text-sm text-maroon">{p.fullName}</span>
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                  VERIFIED
+                                </span>
+                                <span className="flex items-center gap-0.5 text-[11px] font-bold text-amber-700">
+                                  <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                                  {Number(p.averageRating || 0).toFixed(1)} ({p.totalReviews || 0})
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-brown/75">
+                                {p.experienceYears} yrs exp • {p.city}, {p.state} • Languages:{' '}
+                                {(p.languages || []).join(', ')}
+                              </p>
+                              <p className="text-[11px] text-brown/70">
+                                Specializations: {(p.specializations || []).join(', ')}
+                              </p>
+                              <div className="flex flex-wrap gap-3 text-[11px] pt-1 text-brown/80">
+                                <span>
+                                  Dakshina: <strong>₹{Number(p.basePrice || 0).toLocaleString('en-IN')}</strong>
+                                </span>
+                                <span>
+                                  Travel: <strong>₹{Number(p.travelCharges || 0).toLocaleString('en-IN')}</strong>
+                                </span>
+                                <span>
+                                  Service Areas: <strong>{(p.serviceAreas || [p.city]).join(', ')}</strong>
+                                </span>
+                              </div>
                             </div>
-                            <p className="text-[11px] text-brown/70 italic">{pandit.title}</p>
-                            <p className="text-[10px] text-gold-700 font-medium mt-0.5">{pandit.gurukulLineage}</p>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setInspectPandit(p);
+                                }}
+                                className="px-3 py-1.5 rounded-lg border border-beige bg-white hover:bg-ivory text-[11px] font-semibold text-brown flex items-center gap-1 cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Details</span>
+                              </button>
+                            </div>
                           </div>
                         </div>
-
-                        <div className="text-right">
-                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                            {pandit.experienceYears}+ Yrs Exp
-                          </span>
-                        </div>
-                      </button>
-                    ))}
+                      );
+                    })}
                   </div>
+                )}
 
-                  <div className="pt-4 border-t border-beige flex justify-between">
-                    <button
-                      type="button"
-                      onClick={() => setCurrentStep(3)}
-                      className="px-5 py-2.5 border border-beige text-brown text-xs font-semibold rounded-xl"
-                    >
-                      Back
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentStep(5)}
-                      className="px-6 py-2.5 bg-maroon text-ivory font-semibold text-xs rounded-xl shadow-sacred hover:bg-maroon-800 transition flex items-center gap-2"
-                    >
-                      <span>Proceed to Samagri Requirements</span>
-                      <ArrowRight className="w-4 h-4 text-gold-300" />
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* STEP 5: CHOOSE SAMAGRI REQUIREMENTS */}
-              {currentStep === 5 && (
-                <div className="space-y-6">
-                  <div>
-                    <h3 className="font-heading font-bold text-lg text-maroon flex items-center gap-2">
-                      <ShoppingBag className="w-5 h-5 text-gold-600" />
-                      Step 5: Choose Samagri Requirements
-                    </h3>
-                    <p className="text-xs text-brown/70 mt-1">
-                      Opt for our all-inclusive pure temple-grade samagri box or choose to arrange materials yourself.
-                    </p>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div
-                      onClick={() => setIncludeSamagri(true)}
-                      className={`p-4 rounded-2xl border cursor-pointer transition flex items-start gap-4 ${
-                        includeSamagri
-                          ? 'border-maroon bg-beige/30 ring-2 ring-maroon/20'
-                          : 'border-beige hover:border-gold'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        checked={includeSamagri}
-                        onChange={() => setIncludeSamagri(true)}
-                        className="mt-1 h-4 w-4 text-maroon focus:ring-maroon"
-                      />
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h4 className="font-heading font-bold text-sm text-brown">
-                            Include Complete Temple-Grade Samagri Kit (+₹1,899)
-                          </h4>
-                          <span className="px-2 py-0.5 text-[10px] font-bold bg-gold/20 text-gold-800 rounded">
-                            Recommended
-                          </span>
-                        </div>
-                        <p className="text-xs text-brown/70 mt-1 leading-relaxed">
-                          Includes pure Gangajal, cow ghee, authentic 51-herb havan blend, unbroken akshat, mauli, supari, dry fruits, Janeu, and puja thali essentials delivered to your door.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div
-                      onClick={() => setIncludeSamagri(false)}
-                      className={`p-4 rounded-2xl border cursor-pointer transition flex items-start gap-4 ${
-                        !includeSamagri
-                          ? 'border-maroon bg-beige/30 ring-2 ring-maroon/20'
-                          : 'border-beige hover:border-gold'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        checked={!includeSamagri}
-                        onChange={() => setIncludeSamagri(false)}
-                        className="mt-1 h-4 w-4 text-maroon focus:ring-maroon"
-                      />
-                      <div>
-                        <h4 className="font-heading font-bold text-sm text-brown">
-                          I Will Arrange Puja Samagri Myself (₹0)
-                        </h4>
-                        <p className="text-xs text-brown/70 mt-1 leading-relaxed">
-                          DevSutra will email you an itemized Shastric samagri checklist so you can procure ingredients from your local puja bhandar.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-brown mb-1.5">
-                        Special Gotra or Family Vidhi Instructions (Optional)
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={specialInstructions}
-                        onChange={(e) => setSpecialInstructions(e.target.value)}
-                        placeholder="Mention your Gotra, ancestral Kuldevi/Kuldevta, or specific language preferences..."
-                        className="w-full px-4 py-2 rounded-xl border border-beige bg-ivory text-xs text-brown font-sans focus:outline-none focus:ring-2 focus:ring-maroon"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="pt-4 border-t border-beige flex justify-between">
-                    <button
-                      type="button"
-                      onClick={() => setCurrentStep(4)}
-                      className="px-5 py-2.5 border border-beige text-brown text-xs font-semibold rounded-xl"
-                    >
-                      Back
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentStep(6)}
-                      className="px-6 py-2.5 bg-maroon text-ivory font-semibold text-xs rounded-xl shadow-sacred hover:bg-maroon-800 transition flex items-center gap-2"
-                    >
-                      <span>Proceed to Review Booking Details</span>
-                      <ArrowRight className="w-4 h-4 text-gold-300" />
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* STEP 6: REVIEW BOOKING DETAILS */}
-              {currentStep === 6 && (
-                <div className="space-y-6">
-                  <div>
-                    <h3 className="font-heading font-bold text-lg text-maroon flex items-center gap-2">
-                      <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                      Step 6: Review Booking Details
-                    </h3>
-                    <p className="text-xs text-brown/70 mt-1">
-                      Verify all sacred ceremony specifics before confirming your reservation.
-                    </p>
-                  </div>
-
-                  <div className="p-5 bg-ivory rounded-2xl border border-beige space-y-3 text-xs">
-                    <div className="flex justify-between border-b border-beige pb-2">
-                      <span className="text-brown/70">Selected Ceremony:</span>
-                      <span className="font-bold text-maroon">{selectedPuja.name} ({selectedPuja.devanagari})</span>
-                    </div>
-                    <div className="flex justify-between border-b border-beige pb-2">
-                      <span className="text-brown/70">Date & Slot:</span>
-                      <span className="font-semibold text-brown">{pujaDate} • {timeSlot}</span>
-                    </div>
-                    <div className="flex justify-between border-b border-beige pb-2">
-                      <span className="text-brown/70">Venue Address:</span>
-                      <span className="font-medium text-brown">{addressLine}, {city} - {pincode}</span>
-                    </div>
-                    <div className="flex justify-between border-b border-beige pb-2">
-                      <span className="text-brown/70">Assigned Pandit:</span>
-                      <span className="font-semibold text-brown">{selectedPandit.name} ({selectedPandit.gurukulLineage})</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-brown/70">Puja Samagri:</span>
-                      <span className="font-semibold text-brown">
-                        {includeSamagri ? 'Complete Pure Kit Included (Doorstep)' : 'Self-Arranged by Devotee'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="pt-4 border-t border-beige flex justify-between">
-                    <button
-                      type="button"
-                      onClick={() => setCurrentStep(5)}
-                      className="px-5 py-2.5 border border-beige text-brown text-xs font-semibold rounded-xl"
-                    >
-                      Back
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentStep(7)}
-                      className="px-6 py-2.5 bg-maroon text-ivory font-semibold text-xs rounded-xl shadow-sacred hover:bg-maroon-800 transition flex items-center gap-2"
-                    >
-                      <span>Proceed to Step 7: Payment</span>
-                      <ArrowRight className="w-4 h-4 text-gold-300" />
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* STEP 7: PROCEED TO PAYMENT */}
-              {currentStep === 7 && (
-                <div className="space-y-6">
-                  <div>
-                    <h3 className="font-heading font-bold text-lg text-maroon flex items-center gap-2">
-                      <CreditCard className="w-5 h-5 text-gold-600" />
-                      Step 7: Proceed to Secure Payment
-                    </h3>
-                    <p className="text-xs text-brown/70 mt-1">
-                      Complete your sacred booking through Razorpay with bank-grade encryption and escrow guarantee.
-                    </p>
-                  </div>
-
-                  <div className="p-5 bg-beige/30 rounded-2xl border border-beige space-y-4">
+                {/* Real Availability Slots Grid */}
+                {selectedPandit && (
+                  <div className="pt-4 border-t border-beige space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs text-brown font-medium">Total Payable Dakshina</span>
-                      <span className="text-2xl font-heading font-bold text-maroon">
-                        ₹{totalAmount.toLocaleString()}
-                      </span>
+                      <h3 className="text-sm font-heading font-bold text-maroon flex items-center gap-1.5">
+                        <Clock className="w-4 h-4 text-gold-700" />
+                        <span>Real Slot Availability for {selectedPandit.fullName} on {pujaDate}</span>
+                      </h3>
+                      {availability && (
+                        <span className="text-[11px] font-semibold text-brown/70">
+                          {availability.availableCount} open • {availability.bookedCount} unavailable
+                        </span>
+                      )}
                     </div>
 
-                    <div className="space-y-2 pt-2 border-t border-beige text-xs text-brown/75">
-                      <p className="flex items-center gap-2 text-emerald-800 font-semibold">
-                        <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                        100% Escrow Milestone Protection
-                      </p>
-                      <p className="text-[11px] leading-relaxed">
-                        Your payment is held securely in escrow and released to the Pandit only after the sacred ceremony is verified and concluded.
-                      </p>
-                    </div>
+                    {loadingSlots ? (
+                      <div className="py-6 flex items-center gap-2 text-xs text-maroon">
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Checking real booking conflicts...</span>
+                      </div>
+                    ) : availability?.slots ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                        {availability.slots.map((slot: any) => {
+                          const isChosen = selectedTimeSlot === slot.label;
+                          return (
+                            <button
+                              key={slot.slotId}
+                              type="button"
+                              disabled={!slot.available}
+                              onClick={() => setSelectedTimeSlot(slot.label)}
+                              className={`p-3 rounded-xl border text-left transition ${
+                                !slot.available
+                                  ? 'bg-stone-100 border-stone-200 text-stone-400 cursor-not-allowed'
+                                  : isChosen
+                                  ? 'bg-maroon text-ivory border-maroon shadow-xs cursor-pointer'
+                                  : 'bg-white border-beige hover:border-gold text-brown cursor-pointer'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2 font-bold">
+                                <span>{slot.label}</span>
+                                <span
+                                  className={`text-[10px] px-2 py-0.5 rounded-full ${
+                                    !slot.available
+                                      ? 'bg-rose-100 text-rose-700'
+                                      : isChosen
+                                      ? 'bg-gold text-maroon'
+                                      : 'bg-emerald-100 text-emerald-800'
+                                  }`}
+                                >
+                                  {slot.available ? 'Available' : 'Booked'}
+                                </span>
+                              </div>
+                              <p
+                                className={`text-[10px] mt-1 ${
+                                  isChosen ? 'text-beige/90' : 'text-brown/65'
+                                }`}
+                              >
+                                {slot.available ? slot.description : slot.reason}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
                   </div>
+                )}
 
-                  <div className="pt-4 border-t border-beige flex justify-between items-center gap-4">
-                    <button
-                      type="button"
-                      onClick={() => setCurrentStep(6)}
-                      className="px-5 py-2.5 border border-beige text-brown text-xs font-semibold rounded-xl"
-                    >
-                      Back
-                    </button>
-                    <Link
-                      href={`/checkout?amount=${totalAmount}&puja=${selectedPuja.slug}&title=${encodeURIComponent(selectedPuja.name)}&panditId=${encodeURIComponent(selectedPandit.id)}&panditName=${encodeURIComponent(selectedPandit.name)}&date=${pujaDate}&slot=${encodeURIComponent(timeSlot)}&city=${encodeURIComponent(city)}&address=${encodeURIComponent(addressLine)}&pincode=${pincode}&samagri=${includeSamagri}`}
-                      className="flex-1 py-3 bg-maroon hover:bg-maroon-800 text-ivory font-bold text-xs rounded-xl shadow-sacred transition flex items-center justify-center gap-2 border border-gold/40 text-center"
-                    >
-                      <CreditCard className="w-4 h-4 text-gold-300" />
-                      <span>Confirm & Proceed to Payment</span>
-                    </Link>
+                <div className="pt-4 border-t border-beige flex justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setStep(2)}
+                    className="px-5 py-2.5 border border-beige text-brown text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Back</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!selectedPandit) {
+                        setError('Please select a Pandit.');
+                        return;
+                      }
+                      if (!selectedTimeSlot) {
+                        setError('Please select an available time slot.');
+                        return;
+                      }
+                      setError(null);
+                      setStep(4);
+                    }}
+                    className="px-6 py-2.5 bg-maroon hover:bg-maroon-800 text-ivory font-bold text-xs rounded-xl shadow flex items-center gap-2 cursor-pointer"
+                  >
+                    <span>Next: Review Summary</span>
+                    <ArrowRight className="w-4 h-4 text-gold-300" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 4: BOOKING SUMMARY */}
+            {step === 4 && (
+              <div className="space-y-6">
+                <div>
+                  <h2 className="text-lg font-heading font-bold text-maroon flex items-center gap-2">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                    <span>Step 4: Booking Summary & Complete Price Breakdown</span>
+                  </h2>
+                  <p className="text-xs text-brown/70 mt-0.5">
+                    Calculated directly by the backend from live database rates—no duplicate charges.
+                  </p>
+                </div>
+
+                <div className="p-5 rounded-2xl bg-ivory border border-beige space-y-2.5 text-xs">
+                  <div className="flex justify-between border-b border-beige pb-2">
+                    <span className="text-brown/70">Customer Name:</span>
+                    <span className="font-bold text-brown">{customerName}</span>
+                  </div>
+                  <div className="flex justify-between border-b border-beige pb-2">
+                    <span className="text-brown/70">Selected Pooja:</span>
+                    <span className="font-bold text-maroon">{selectedPuja?.title}</span>
+                  </div>
+                  <div className="flex justify-between border-b border-beige pb-2">
+                    <span className="text-brown/70">Selected Puja Kit:</span>
+                    <span className="font-semibold text-brown">
+                      {selectedKit ? selectedKit.name : pricing?.kitName || 'Without Samagri'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between border-b border-beige pb-2">
+                    <span className="text-brown/70">Selected Pandit:</span>
+                    <span className="font-semibold text-brown">{selectedPandit?.fullName}</span>
+                  </div>
+                  <div className="flex justify-between border-b border-beige pb-2">
+                    <span className="text-brown/70">Date & Time:</span>
+                    <span className="font-semibold text-brown">
+                      {pujaDate} • {selectedTimeSlot}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-brown/70">Venue Address:</span>
+                    <span className="font-medium text-brown text-right max-w-xs">
+                      {venueAddress}, {city} - {pincode}
+                    </span>
                   </div>
                 </div>
-              )}
-            </div>
+
+                {/* Promo Coupon Input */}
+                <div className="flex items-center gap-2 text-xs">
+                  <input
+                    type="text"
+                    placeholder="Promo Coupon Code (Optional)"
+                    value={couponCode}
+                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-beige bg-ivory text-brown uppercase focus:outline-none focus:border-maroon"
+                  />
+                  <button
+                    type="button"
+                    onClick={refreshPricing}
+                    className="px-4 py-2.5 rounded-xl border border-maroon text-maroon font-bold hover:bg-ivory transition cursor-pointer"
+                  >
+                    Apply
+                  </button>
+                </div>
+
+                <div className="pt-4 border-t border-beige flex justify-between items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => setStep(3)}
+                    className="px-5 py-2.5 border border-beige text-brown text-xs font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Back</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleProceedToCheckout}
+                    className="flex-1 py-3 bg-maroon hover:bg-maroon-800 text-ivory font-bold text-xs rounded-xl shadow-sacred flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <CreditCard className="w-4 h-4 text-gold-300" />
+                    <span>Confirm & Proceed to Payment</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Dakshina Summary Sidebar (1 col) */}
+          {/* RIGHT SIDEBAR: AUTHORITATIVE PRICE BREAKDOWN */}
           <div className="lg:col-span-1">
-            <div className="bg-white p-6 rounded-3xl border border-beige shadow-sacred sticky top-28 space-y-5">
-              <h4 className="font-heading font-bold text-sm text-brown border-b border-beige pb-3">
-                Dakshina Summary
-              </h4>
+            <div className="bg-white p-6 rounded-3xl border border-beige shadow-sacred sticky top-28 space-y-4">
+              <div className="flex items-center justify-between border-b border-beige pb-3">
+                <h3 className="font-heading font-bold text-sm text-maroon">
+                  Price Breakdown
+                </h3>
+                {loadingPricing && <Loader2 className="w-4 h-4 animate-spin text-maroon" />}
+              </div>
 
-              <div className="space-y-3 text-xs text-brown/80 font-sans">
+              <div className="space-y-2.5 text-xs text-brown/85">
                 <div className="flex justify-between">
-                  <span>Puja Dakshina</span>
-                  <span className="font-bold text-brown">₹{basePujaDakshina.toLocaleString()}</span>
+                  <span>Puja Charges</span>
+                  <span className="font-bold">
+                    ₹{Number(pricing?.pujaBaseCharges ?? selectedPuja?.basePrice ?? 0).toLocaleString('en-IN')}
+                  </span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Temple Samagri Kit</span>
-                  <span className="font-bold text-brown">₹{samagriCost.toLocaleString()}</span>
+                  <span>Pandit Dakshina</span>
+                  <span className="font-bold">
+                    {Number(pricing?.panditDakshina || 0) > 0
+                      ? `+₹${Number(pricing.panditDakshina).toLocaleString('en-IN')}`
+                      : 'Included'}
+                  </span>
                 </div>
                 <div className="flex justify-between">
-                  <span>DevSutra Seva Sankalp</span>
-                  <span className="font-bold text-brown">₹{platformSeva}</span>
+                  <span>Puja Kit ({selectedKit?.name || pricing?.kitName || 'Without Samagri'})</span>
+                  <span className="font-bold">
+                    ₹{Number(pricing?.kitCharges ?? selectedKit?.price ?? 0).toLocaleString('en-IN')}
+                  </span>
                 </div>
+                <div className="flex justify-between">
+                  <span>Travel Charges</span>
+                  <span className="font-bold">
+                    ₹{Number(pricing?.travelCharges || 0).toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Other & Platform Seva Charges</span>
+                  <span className="font-bold">
+                    ₹{(Number(pricing?.additionalCharges || 0) + Number(pricing?.platformFee ?? 99)).toLocaleString('en-IN')}
+                  </span>
+                </div>
+                {Number(pricing?.discountAmount || 0) > 0 && (
+                  <div className="flex justify-between text-emerald-700 font-bold">
+                    <span>Discount ({pricing.appliedCoupon})</span>
+                    <span>-₹{Number(pricing.discountAmount).toLocaleString('en-IN')}</span>
+                  </div>
+                )}
               </div>
 
               <div className="pt-3 border-t border-beige flex justify-between items-baseline">
-                <span className="text-xs font-bold text-brown">Total Dakshina</span>
+                <span className="text-xs font-bold text-brown">Final Payable Amount</span>
                 <span className="text-2xl font-heading font-bold text-maroon">
-                  ₹{totalAmount.toLocaleString()}
+                  ₹{Number(pricing?.finalPayableAmount ?? selectedPuja?.basePrice ?? 0).toLocaleString('en-IN')}
                 </span>
               </div>
 
-              <div className="p-3.5 bg-ivory rounded-xl border border-beige text-[11px] text-brown/70 space-y-1.5">
-                <p className="font-semibold text-maroon flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5 text-gold-600" /> Verified DevSutra Guarantee:
+              <div className="p-3.5 bg-ivory rounded-xl border border-beige text-[11px] text-brown/75 space-y-1">
+                <p className="font-bold text-maroon flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+                  Verified Backend Guarantee
                 </p>
-                <p>• Verified Gurukul Pandit with Shastra accreditation.</p>
-                <p>• Punctual arrival at your chosen muhurat time.</p>
-                <p>• 100% money-back if ceremony cannot be solemnized.</p>
+                <p>• Slot availability re-checked right before booking confirmation.</p>
+                <p>• No hidden or duplicate charges.</p>
               </div>
             </div>
           </div>
         </div>
       </main>
+
+      {/* Pandit Details Modal */}
+      {inspectPandit && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 border border-gold/40 shadow-2xl">
+            <div className="flex items-start justify-between">
+              <div>
+                <h3 className="text-lg font-heading font-bold text-maroon">
+                  {inspectPandit.fullName}
+                </h3>
+                <p className="text-xs text-brown/70">
+                  {inspectPandit.city}, {inspectPandit.state} • {inspectPandit.experienceYears} years experience
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectPandit(null)}
+                className="p-1.5 rounded-full hover:bg-ivory cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-brown/85">{inspectPandit.bio || 'Verified Gurukul-trained Vedic scholar.'}</p>
+            <div className="text-xs space-y-1.5 bg-ivory p-3.5 rounded-2xl border border-beige">
+              <p><strong>Specializations:</strong> {(inspectPandit.specializations || []).join(', ')}</p>
+              <p><strong>Languages:</strong> {(inspectPandit.languages || []).join(', ')}</p>
+              <p><strong>Service Areas:</strong> {(inspectPandit.serviceAreas || [inspectPandit.city]).join(', ')}</p>
+              <p><strong>Listed Dakshina:</strong> ₹{Number(inspectPandit.basePrice || 0).toLocaleString('en-IN')}</p>
+              <p><strong>Travel Charges:</strong> ₹{Number(inspectPandit.travelCharges || 0).toLocaleString('en-IN')}</p>
+            </div>
+            {Array.isArray(inspectPandit.reviews) && inspectPandit.reviews.length > 0 ? (
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-maroon">Verified Customer Reviews</p>
+                {inspectPandit.reviews.map((rev: any) => (
+                  <div key={rev.id} className="p-3 rounded-xl bg-stone-50 border border-beige text-xs">
+                    <div className="flex justify-between font-bold">
+                      <span>{rev.customerName}</span>
+                      <span>★ {rev.rating}/5</span>
+                    </div>
+                    {rev.comment && <p className="text-brown/80 mt-1">{rev.comment}</p>}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[11px] text-brown/60">No customer reviews submitted yet for this scholar.</p>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedPandit(inspectPandit);
+                  setInspectPandit(null);
+                }}
+                className="px-5 py-2 bg-maroon text-ivory rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Select This Pandit
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>
@@ -945,14 +1003,13 @@ function BookingContent() {
 
 export default function BookingPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-ivory text-maroon">
-        <div className="text-center space-y-3">
-          <div className="w-8 h-8 border-3 border-maroon border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="font-heading font-bold text-sm">॥ ॐ श्री गणेशाय नमः ॥ Loading Sacred Booking...</p>
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-ivory text-maroon">
+          <Loader2 className="w-6 h-6 animate-spin" />
         </div>
-      </div>
-    }>
+      }
+    >
       <BookingContent />
     </Suspense>
   );

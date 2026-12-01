@@ -1,0 +1,1052 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  TextInput,
+  ActivityIndicator,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { colors } from '../../theme/colors';
+import { api } from '../../api/client';
+import { Puja } from '../../types';
+import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import {
+  BirthDateCalendarModal,
+  BirthTimePickerModal,
+} from '../common/BirthDateTimePickers';
+
+interface MyHoroscopeCardProps {
+  onSelectRecommendedPuja: (puja: Puja, recommendationLogId?: string) => void;
+  refreshSignal?: number;
+}
+
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatFriendlyDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((iso || '').trim());
+  if (!m) return '';
+  const monthIdx = Number(m[2]) - 1;
+  return `${m[3]} ${MONTH_SHORT[monthIdx] || m[2]} ${m[1]}`;
+}
+
+function formatFriendlyTime(time24: string): string {
+  const m = /^(\d{1,2}):(\d{2})$/.exec((time24 || '').trim());
+  if (!m) return '';
+  const h = Number(m[1]);
+  const min = m[2];
+  const period = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${String(h12).padStart(2, '0')}:${min} ${period} (${String(h).padStart(2, '0')}:${min})`;
+}
+
+export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
+  onSelectRecommendedPuja,
+  refreshSignal = 0,
+}) => {
+  const { user, refreshProfile } = useAuth();
+  const { t } = useLanguage();
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [data, setData] = useState<any>(null);
+  const [editingBirth, setEditingBirth] = useState(false);
+  const [activeTab, setActiveTab] = useState<'today' | 'transits' | 'chart'>('today');
+
+  const [fullName, setFullName] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [birthTime, setBirthTime] = useState('');
+  const [birthPlace, setBirthPlace] = useState('');
+  const [gender, setGender] = useState<'Male' | 'Female' | 'Other'>('Male');
+  const [showCalendarModal, setShowCalendarModal] = useState(false);
+  const [showTimeModal, setShowTimeModal] = useState(false);
+
+  const loadHoroscope = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const res = await api.getMyHoroscope();
+      setData(res);
+      const apiFullName = (res?.customer?.fullName || '').trim();
+      const authFullName = user?.firstName
+        ? `${user.firstName} ${user.lastName || ''}`.trim()
+        : '';
+      const resolvedClean =
+        apiFullName && apiFullName.toLowerCase() !== 'devotee'
+          ? apiFullName
+          : authFullName && authFullName.toLowerCase() !== 'devotee'
+          ? authFullName
+          : '';
+      if (resolvedClean) setFullName(resolvedClean);
+
+      if (res?.birthDetails) {
+        setBirthDate(res.birthDetails.birthDate || '');
+        setBirthTime(res.birthDetails.birthTime || '');
+        setBirthPlace(res.birthDetails.birthPlace || res.customer?.city || '');
+        if (res.birthDetails.gender) setGender(res.birthDetails.gender);
+      } else if (res?.customer?.city && !birthPlace) {
+        setBirthPlace(res.customer.city);
+      }
+    } catch (e: any) {
+      setError(e?.message || 'Unable to load personalized horoscope.');
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.firstName, user?.lastName]);
+
+  useEffect(() => {
+    loadHoroscope();
+  }, [loadHoroscope, refreshSignal]);
+
+  const handleSaveBirthDetails = async () => {
+    const cleanName = fullName.trim();
+    if (!cleanName || cleanName.length < 2) {
+      setError('Please enter your name so your Kundali & Horoscope show your actual name.');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate.trim())) {
+      setError('Please pick your Birth Date from the calendar.');
+      return;
+    }
+    if (!/^\d{1,2}:\d{2}$/.test(birthTime.trim())) {
+      setError('Please select your Birth Time.');
+      return;
+    }
+    if (birthPlace.trim().length < 2) {
+      setError('Please enter your Birth Place / City (e.g. Pune, Mumbai, Delhi).');
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setError(null);
+      const updated = await api.saveBirthDetails({
+        birthDate: birthDate.trim(),
+        birthTime: birthTime.trim(),
+        birthPlace: birthPlace.trim(),
+        gender,
+        fullName: cleanName,
+      });
+      setData(updated);
+      setEditingBirth(false);
+      await refreshProfile().catch(() => {});
+    } catch (e: any) {
+      setError(e?.message || 'Could not compute Kundali from birth details.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleOpenRecommendation = async (rec: any) => {
+    if (rec.recommendationLogId) {
+      api.selectHoroscopeRecommendation(rec.recommendationLogId).catch(() => {});
+    }
+    const p = rec.puja;
+    const pujaObj: Puja = {
+      id: p.id,
+      categoryId: p.category?.id || '',
+      title: p.title,
+      slug: p.slug,
+      description: p.description,
+      vidhi: p.vidhi,
+      benefits: p.benefits,
+      availableLocations: p.availableLocations,
+      basePrice: p.basePrice,
+      samagriPrice: p.samagriPrice,
+      durationMinutes: p.durationMinutes,
+      requiredSamagri: p.requiredSamagri,
+      imageUrl: p.imageUrl,
+      category: p.category,
+      kits: p.kits,
+    };
+    onSelectRecommendedPuja(pujaObj, rec.recommendationLogId);
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.loadingCard}>
+        <ActivityIndicator size="small" color={colors.primary} />
+        <Text style={styles.loadingText}>{t('horoscope_loading')}</Text>
+      </View>
+    );
+  }
+
+  const rawApiName = (data?.customer?.fullName || '').trim();
+  const rawAuthName = user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : '';
+  const customerName =
+    rawApiName && rawApiName.toLowerCase() !== 'devotee'
+      ? rawApiName
+      : rawAuthName && rawAuthName.toLowerCase() !== 'devotee'
+      ? rawAuthName
+      : fullName.trim() || rawApiName || 'Devotee';
+  const showForm = editingBirth || !data?.profileComplete;
+  const kundali = data?.kundali;
+  const horoscope = data?.horoscope;
+  const recommendations: any[] = Array.isArray(data?.recommendations) ? data.recommendations : [];
+
+  return (
+    <View style={styles.container}>
+      {/* Top Sacred Banner */}
+      <View style={styles.headerBanner}>
+        <View style={styles.headerTopRow}>
+          <View style={styles.badge}>
+            <Ionicons name="sparkles" size={12} color="#FFE26B" />
+            <Text style={styles.badgeText}>{t('horoscope_badge')}</Text>
+          </View>
+          {data?.profileComplete && (
+            <TouchableOpacity
+              style={styles.editBtn}
+              onPress={() => setEditingBirth(!editingBirth)}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="create-outline" size={13} color="#FFF8EC" />
+              <Text style={styles.editBtnText}>
+                {editingBirth ? t('common_close') : t('horoscope_edit_btn')}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        <Text style={styles.customerName}>{t('horoscope_namaste', { name: customerName })}</Text>
+
+        {data?.profileComplete && data?.birthDetails ? (
+          <Text style={styles.birthLine}>
+            DOB: {formatFriendlyDate(data.birthDetails.birthDate) || data.birthDetails.birthDate} •{' '}
+            {formatFriendlyTime(data.birthDetails.birthTime) || data.birthDetails.birthTime} •{' '}
+            {data.birthDetails.birthPlace}
+          </Text>
+        ) : (
+          <Text style={styles.birthLine}>{t('horoscope_incomplete_sub')}</Text>
+        )}
+
+        {data?.profileComplete && kundali && (
+          <View style={styles.identityGrid}>
+            <View style={styles.identityBox}>
+              <Text style={styles.identityLabel}>{t('horoscope_rashi')}</Text>
+              <Text style={styles.identityValue} numberOfLines={1}>
+                {kundali.moonSign}
+              </Text>
+            </View>
+            <View style={styles.identityBox}>
+              <Text style={styles.identityLabel}>{t('horoscope_nakshatra')}</Text>
+              <Text style={styles.identityValue} numberOfLines={1}>
+                {kundali.nakshatra} (P{kundali.nakshatraPada})
+              </Text>
+            </View>
+            <View style={styles.identityBox}>
+              <Text style={styles.identityLabel}>{t('horoscope_lagna')}</Text>
+              <Text style={styles.identityValue} numberOfLines={1}>
+                {kundali.ascendant}
+              </Text>
+            </View>
+            <View style={styles.identityBox}>
+              <Text style={styles.identityLabel}>{t('horoscope_dasha')}</Text>
+              <Text style={styles.identityValue} numberOfLines={1}>
+                {kundali.currentMahadasha}
+              </Text>
+            </View>
+          </View>
+        )}
+      </View>
+
+      {error && (
+        <View style={styles.errorBox}>
+          <Ionicons name="alert-circle" size={16} color={colors.error} />
+          <Text style={styles.errorText}>{error}</Text>
+        </View>
+      )}
+
+      {/* Birth Details Form (when incomplete or editing) */}
+      {showForm && (
+        <View style={styles.formSection}>
+          <Text style={styles.formTitle}>
+            {data?.profileComplete ? t('horoscope_form_title_edit') : t('horoscope_form_title_new')}
+          </Text>
+          <Text style={styles.formSubtitle}>{t('horoscope_form_sub')}</Text>
+
+          <Text style={styles.inputLabel}>{t('horoscope_fullname_label')}</Text>
+          <TextInput
+            style={styles.input}
+            placeholder={t('horoscope_fullname_placeholder')}
+            placeholderTextColor="#9CA3AF"
+            value={fullName}
+            onChangeText={setFullName}
+          />
+
+          <Text style={styles.inputLabel}>{t('horoscope_dob_label')}</Text>
+          <TouchableOpacity
+            style={styles.pickerBtn}
+            onPress={() => setShowCalendarModal(true)}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="calendar-outline" size={18} color={colors.primary} />
+            <Text style={[styles.pickerBtnText, !birthDate && { color: '#9CA3AF' }]}>
+              {birthDate
+                ? `${formatFriendlyDate(birthDate)} (${birthDate})`
+                : t('horoscope_dob_pick')}
+            </Text>
+            <Ionicons name="chevron-down" size={16} color={colors.textLight} />
+          </TouchableOpacity>
+
+          <View style={styles.row}>
+            <View style={{ flex: 1, marginRight: 8 }}>
+              <Text style={styles.inputLabel}>{t('horoscope_time_label')}</Text>
+              <TouchableOpacity
+                style={styles.pickerBtn}
+                onPress={() => setShowTimeModal(true)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="time-outline" size={18} color={colors.primary} />
+                <Text
+                  style={[styles.pickerBtnText, !birthTime && { color: '#9CA3AF' }]}
+                  numberOfLines={1}
+                >
+                  {birthTime ? formatFriendlyTime(birthTime) : t('horoscope_time_pick')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <View style={{ flex: 1.2 }}>
+              <Text style={styles.inputLabel}>{t('horoscope_place_label')}</Text>
+              <TextInput
+                style={styles.input}
+                placeholder={t('horoscope_place_placeholder')}
+                placeholderTextColor="#9CA3AF"
+                value={birthPlace}
+                onChangeText={setBirthPlace}
+              />
+            </View>
+          </View>
+
+          <View style={styles.genderRow}>
+            {(['Male', 'Female', 'Other'] as const).map((g) => (
+              <TouchableOpacity
+                key={g}
+                onPress={() => setGender(g)}
+                style={[styles.genderChip, gender === g && styles.genderChipActive]}
+              >
+                <Text
+                  style={[
+                    styles.genderChipText,
+                    gender === g && styles.genderChipTextActive,
+                  ]}
+                >
+                  {g === 'Male'
+                    ? t('horoscope_gender_male')
+                    : g === 'Female'
+                    ? t('horoscope_gender_female')
+                    : t('horoscope_gender_other')}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <TouchableOpacity
+            style={styles.saveBtn}
+            onPress={handleSaveBirthDetails}
+            disabled={saving}
+            activeOpacity={0.85}
+          >
+            {saving ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <>
+                <Ionicons name="sparkles" size={16} color="#FFE26B" />
+                <Text style={styles.saveBtnText}>{t('horoscope_save_btn')}</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Personalized Daily Horoscope & Chart Body */}
+      {data?.profileComplete && horoscope && kundali && (
+        <View style={styles.bodySection}>
+          {/* Tabs */}
+          <View style={styles.tabRow}>
+            {[
+              { id: 'today', label: t('horoscope_tab_today') },
+              { id: 'transits', label: t('horoscope_tab_transits') },
+              { id: 'chart', label: t('horoscope_tab_chart') },
+            ].map((tab) => (
+              <TouchableOpacity
+                key={tab.id}
+                onPress={() => setActiveTab(tab.id as any)}
+                style={[styles.tabPill, activeTab === tab.id && styles.tabPillActive]}
+              >
+                <Text
+                  style={[
+                    styles.tabPillText,
+                    activeTab === tab.id && styles.tabPillTextActive,
+                  ]}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {activeTab === 'today' && (
+            <View style={styles.block}>
+              <View style={styles.toneRow}>
+                <View style={styles.toneBadge}>
+                  <Text style={styles.toneBadgeText}>
+                    {horoscope.overallTone} • {horoscope.date}
+                  </Text>
+                </View>
+                <Text style={styles.chandraMeta}>
+                  Chandra House {horoscope.chandraBala?.houseFromNatalMoon}
+                </Text>
+              </View>
+
+              <Text style={styles.headline}>{horoscope.headline}</Text>
+              <Text style={styles.bodyText}>{horoscope.generalOverview}</Text>
+
+              <View style={styles.aspectCard}>
+                <Text style={styles.aspectLabel}>Career & Dharma</Text>
+                <Text style={styles.aspectText}>{horoscope.careerAnalysis}</Text>
+              </View>
+              <View style={styles.aspectCard}>
+                <Text style={styles.aspectLabel}>Finance & Planning</Text>
+                <Text style={styles.aspectText}>{horoscope.financeAnalysis}</Text>
+              </View>
+              <View style={styles.aspectCard}>
+                <Text style={styles.aspectLabel}>Family & Relationships</Text>
+                <Text style={styles.aspectText}>{horoscope.relationshipsAnalysis}</Text>
+              </View>
+              <View style={styles.aspectCard}>
+                <Text style={styles.aspectLabel}>Health & Balance</Text>
+                <Text style={styles.aspectText}>{horoscope.healthAnalysis}</Text>
+              </View>
+
+              <View style={styles.windowBox}>
+                <Ionicons name="time-outline" size={14} color="#166534" />
+                <Text style={styles.windowText}>{horoscope.favorableWindow}</Text>
+              </View>
+            </View>
+          )}
+
+          {activeTab === 'transits' && (
+            <View style={styles.block}>
+              {(horoscope.transits || []).map((tr: any) => (
+                <View key={tr.planet} style={styles.transitRow}>
+                  <View style={styles.transitTop}>
+                    <Text style={styles.transitPlanet}>{tr.label}</Text>
+                    <Text
+                      style={[
+                        styles.transitEffect,
+                        tr.effect === 'SENSITIVE'
+                          ? { color: '#B45309' }
+                          : tr.effect === 'FAVORABLE'
+                          ? { color: '#15803D' }
+                          : { color: '#57534E' },
+                      ]}
+                    >
+                      {tr.effect}
+                    </Text>
+                  </View>
+                  <Text style={styles.transitSign}>
+                    {tr.transitSign} • House {tr.houseFromMoon} from Rashi
+                  </Text>
+                  <Text style={styles.aspectText}>{tr.note}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {activeTab === 'chart' && (
+            <View style={styles.block}>
+              <Text style={styles.chartMetaLine}>
+                Manglik: {kundali.manglikDosh?.status} • Sade Sati: {kundali.sadeSati?.phase}
+              </Text>
+              {(kundali.planets || []).map((pl: any) => (
+                <View key={pl.planet} style={styles.planetRow}>
+                  <Text style={styles.planetName}>{pl.label}</Text>
+                  <Text style={styles.planetDetail}>
+                    {pl.signName} • H{pl.house} • {pl.dignity}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* DEDICATED SECTION: RECOMMENDED POOJA FOR YOU */}
+          <View style={styles.recDivider} />
+          <View style={styles.recHeader}>
+            <Text style={styles.recSuper}>CHART-VERIFIED VEDIC REMEDY</Text>
+            <Text style={styles.recTitle}>{t('horoscope_rec_title')}</Text>
+          </View>
+
+          {recommendations.length === 0 ? (
+            <View style={styles.noRecBox}>
+              <Ionicons name="checkmark-circle" size={18} color="#166534" />
+              <Text style={styles.noRecText}>
+                No specific remedial pooja is triggered by your Kundali or today&apos;s transits. Explore Pooja On Demand anytime below.
+              </Text>
+            </View>
+          ) : (
+            recommendations.map((rec) => {
+              const puja = rec.puja;
+              return (
+                <View key={rec.recommendationLogId || puja.id} style={styles.recCard}>
+                  <View style={styles.recTopRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.recPlanetTag}>
+                        {rec.planet} GUIDANCE • {puja.category?.name || 'Vedic Ritual'}
+                      </Text>
+                      <Text style={styles.recPujaTitle}>{puja.title}</Text>
+                    </View>
+                    <View style={styles.recPriceBox}>
+                      <Text style={styles.recPriceLabel}>From</Text>
+                      <Text style={styles.recPriceValue}>
+                        ₹{Number(puja.basePrice).toLocaleString('en-IN')}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.reasonBox}>
+                    <Text style={styles.reasonHeading}>{t('horoscope_rec_why')}:</Text>
+                    <Text style={styles.reasonText}>{rec.whyRecommended}</Text>
+                    {(rec.planetaryFactors || []).map((f: string, idx: number) => (
+                      <Text key={idx} style={styles.factorBullet}>
+                        • {f}
+                      </Text>
+                    ))}
+                  </View>
+
+                  <Text style={styles.recExplain}>{rec.astrologicalExplanation}</Text>
+                  <Text style={styles.recMeta}>
+                    Duration: {puja.durationMinutes} mins • Locations:{' '}
+                    {(puja.availableLocations || ['Pan India']).join(', ')}
+                  </Text>
+
+                  <TouchableOpacity
+                    style={styles.recCtaBtn}
+                    onPress={() => handleOpenRecommendation(rec)}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.recCtaText}>{t('horoscope_rec_book')}</Text>
+                    <Ionicons name="arrow-forward" size={15} color="#FFFFFF" />
+                  </TouchableOpacity>
+                </View>
+              );
+            })
+          )}
+
+          <Text style={styles.disclaimerText}>{horoscope.guidanceNote}</Text>
+        </View>
+      )}
+
+      {/* Calendar Date Picker & Birth Time Picker Modals */}
+      <BirthDateCalendarModal
+        visible={showCalendarModal}
+        value={birthDate}
+        onSelect={(d) => setBirthDate(d)}
+        onClose={() => setShowCalendarModal(false)}
+      />
+      <BirthTimePickerModal
+        visible={showTimeModal}
+        value={birthTime}
+        onSelect={(tm) => setBirthTime(tm)}
+        onClose={() => setShowTimeModal(false)}
+      />
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    marginHorizontal: 14,
+    marginTop: 12,
+    marginBottom: 14,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#EAB308',
+    overflow: 'hidden',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+  },
+  loadingCard: {
+    margin: 14,
+    padding: 20,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  loadingText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.primary,
+  },
+  headerBanner: {
+    backgroundColor: '#58111A',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(234,179,8,0.4)',
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255,226,107,0.16)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: 'rgba(255,226,107,0.4)',
+  },
+  badgeText: {
+    color: '#FFE26B',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  editBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+  },
+  editBtnText: {
+    color: '#FFF8EC',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  customerName: {
+    color: '#FFFFFF',
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  birthLine: {
+    color: '#FDE68A',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  identityGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 12,
+  },
+  identityBox: {
+    width: '48%',
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 10,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255,226,107,0.25)',
+  },
+  identityLabel: {
+    color: '#FDE68A',
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  identityValue: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  errorBox: {
+    margin: 12,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#991B1B',
+  },
+  formSection: {
+    padding: 16,
+    backgroundColor: '#FFFDF7',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3E8D2',
+  },
+  formTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  formSubtitle: {
+    fontSize: 12,
+    color: '#6B5E57',
+    marginTop: 4,
+    marginBottom: 12,
+  },
+  inputLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#4B3E37',
+    marginBottom: 4,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#E2D4BC',
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 13,
+    color: '#2B1B17',
+    marginBottom: 10,
+  },
+  row: {
+    flexDirection: 'row',
+  },
+  genderRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  genderChip: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2D4BC',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  genderChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  genderChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#4B3E37',
+  },
+  genderChipTextActive: {
+    color: '#FFFFFF',
+  },
+  saveBtn: {
+    backgroundColor: colors.primary,
+    paddingVertical: 12,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  saveBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  bodySection: {
+    padding: 16,
+  },
+  tabRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  tabPill: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#FBF6EE',
+    borderWidth: 1,
+    borderColor: '#E7D8BE',
+    alignItems: 'center',
+  },
+  tabPillActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  tabPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#5C4A42',
+  },
+  tabPillTextActive: {
+    color: '#FFFFFF',
+  },
+  block: {
+    gap: 8,
+  },
+  toneRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  toneBadge: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 99,
+  },
+  toneBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#065F46',
+  },
+  chandraMeta: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  headline: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  bodyText: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: '#3D2E27',
+  },
+  aspectCard: {
+    backgroundColor: '#FBF8F3',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#EFE4D1',
+  },
+  aspectLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.primary,
+    marginBottom: 2,
+  },
+  aspectText: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#4E3F37',
+  },
+  windowBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#F0FDF4',
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+  windowText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#166534',
+  },
+  transitRow: {
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: '#FBF8F3',
+    borderWidth: 1,
+    borderColor: '#EFE4D1',
+  },
+  transitTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  transitPlanet: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  transitEffect: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  transitSign: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#3D2E27',
+    marginVertical: 2,
+  },
+  chartMetaLine: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: colors.primary,
+    marginBottom: 4,
+  },
+  planetRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3E8D2',
+  },
+  planetName: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#2B1B17',
+  },
+  planetDetail: {
+    fontSize: 11.5,
+    color: '#5C4A42',
+  },
+  recDivider: {
+    height: 1.5,
+    backgroundColor: '#FDE68A',
+    marginVertical: 14,
+  },
+  recHeader: {
+    marginBottom: 8,
+  },
+  recSuper: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#C2410C',
+  },
+  recTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  noRecBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+  noRecText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#166534',
+  },
+  recCard: {
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#F59E0B',
+    backgroundColor: '#FFFBEB',
+    padding: 14,
+    marginBottom: 10,
+  },
+  recTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  recPlanetTag: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#B45309',
+  },
+  recPujaTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.primary,
+    marginTop: 2,
+  },
+  recPriceBox: {
+    alignItems: 'flex-end',
+  },
+  recPriceLabel: {
+    fontSize: 10,
+    color: '#6B5E57',
+  },
+  recPriceValue: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  reasonBox: {
+    marginTop: 10,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  reasonHeading: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#92400E',
+    marginBottom: 2,
+  },
+  reasonText: {
+    fontSize: 12,
+    color: '#451A03',
+    marginBottom: 4,
+  },
+  factorBullet: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#78350F',
+  },
+  recExplain: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#4E3F37',
+    marginTop: 8,
+  },
+  recMeta: {
+    fontSize: 11,
+    color: '#6B5E57',
+    marginTop: 6,
+  },
+  recCtaBtn: {
+    marginTop: 12,
+    backgroundColor: colors.primary,
+    paddingVertical: 11,
+    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  recCtaText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  disclaimerText: {
+    fontSize: 10.5,
+    color: '#78716C',
+    fontStyle: 'italic',
+    marginTop: 8,
+  },
+  pickerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: '#E2D4BC',
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    marginBottom: 10,
+  },
+  pickerBtnText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#2B1B17',
+  },
+});

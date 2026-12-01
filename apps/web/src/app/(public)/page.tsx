@@ -7,6 +7,8 @@ import Image from 'next/image';
 import Navbar from '@/components/navbar/Navbar';
 import Footer from '@/components/layout/Footer';
 import DevSutraLogo from '@/components/ui/DevSutraLogo';
+import MyHoroscopePortal from '@/components/horoscope/MyHoroscopePortal';
+import { getClientToken, getSavedUserProfile } from '@/lib/auth';
 import {
   CULTURAL_HERO_IMAGES,
   POPULAR_PUJA_CATEGORIES_DATA,
@@ -88,8 +90,15 @@ export default function HomePage() {
   const [livePandits, setLivePandits] = useState<any[]>(FEATURED_PANDITS_DATA);
   const [livePujas, setLivePujas] = useState<any[]>(POPULAR_PUJA_CATEGORIES_DATA);
   const [liveReviews, setLiveReviews] = useState<any[]>([]);
+  const [isLoggedInCustomer, setIsLoggedInCustomer] = useState(false);
 
   useEffect(() => {
+    const token = getClientToken();
+    const user = getSavedUserProfile();
+    if (token && user?.role === 'CUSTOMER') {
+      setIsLoggedInCustomer(true);
+    }
+
     const apiBase = process.env.NEXT_PUBLIC_API_URL || 'https://pujaconnect-api-he9b.onrender.com/api/v1';
 
     const fallbackPanditImages = [
@@ -205,6 +214,15 @@ export default function HomePage() {
           >
             Checkout
           </Link>
+        </div>
+      )}
+
+      {/* HIGHEST VISUAL PRIORITY FOR LOGGED-IN CUSTOMER: MY HOROSCOPE */}
+      {isLoggedInCustomer && (
+        <div className="bg-ivory py-8 border-b border-beige">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <MyHoroscopePortal />
+          </div>
         </div>
       )}
 

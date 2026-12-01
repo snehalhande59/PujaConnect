@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import DevSutraLogo from '@/components/ui/DevSutraLogo';
+import { getClientToken, getSavedUserProfile } from '@/lib/auth';
 import {
   Compass,
   Users,
@@ -31,6 +32,22 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [loggedCustomerName, setLoggedCustomerName] = useState<string | null>(null);
+
+  useEffect(() => {
+    const syncName = () => {
+      const token = getClientToken();
+      const user = getSavedUserProfile();
+      if (token && user?.role === 'CUSTOMER') {
+        setLoggedCustomerName(`${user.firstName || 'My'} ${user.lastName || ''}`.trim());
+      } else {
+        setLoggedCustomerName(null);
+      }
+    };
+    syncName();
+    window.addEventListener('devsutra-profile-updated', syncName);
+    return () => window.removeEventListener('devsutra-profile-updated', syncName);
+  }, []);
 
   const quickSearches = [
     { label: 'Griha Pravesh', link: '/pujas?q=griha-pravesh' },
@@ -51,10 +68,10 @@ export default function Navbar() {
           </span>
         </div>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-20">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-16 sm:h-20 gap-2">
             {/* DevSutra Logo */}
-            <Link href="/" className="flex items-center shrink-0">
+            <Link href="/" className="flex items-center shrink-0 min-w-0">
               <DevSutraLogo variant="horizontal" size="md" showTagline={true} />
             </Link>
 
@@ -112,33 +129,44 @@ export default function Navbar() {
             </nav>
 
             {/* Right Actions */}
-            <div className="flex items-center gap-2.5 sm:gap-3">
+            <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
               {/* Search Button */}
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
                 aria-label="Search pujas, pandits and samagri"
-                className="p-2.5 text-brown hover:text-maroon hover:bg-beige/60 rounded-xl transition border border-transparent hover:border-beige"
+                className="p-2 sm:p-2.5 text-brown hover:text-maroon hover:bg-beige/60 rounded-xl transition border border-transparent hover:border-beige"
               >
                 <Search className="w-4 h-4 text-gold-700" />
               </button>
 
-              {/* Customer Login */}
-              <Link
-                href="/customer/login"
-                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-brown hover:text-maroon rounded-xl border border-beige hover:border-maroon transition font-sans"
-              >
-                <LogIn className="w-3.5 h-3.5 text-gold-600" />
-                <span>Customer Login</span>
-              </Link>
+              {/* Customer Login or My Horoscope Portal */}
+              {loggedCustomerName ? (
+                <Link
+                  href="/customer/dashboard"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-maroon bg-gold/20 hover:bg-gold/30 rounded-xl border border-gold/50 transition font-sans"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-maroon" />
+                  <span>My Horoscope ({loggedCustomerName})</span>
+                </Link>
+              ) : (
+                <Link
+                  href="/customer/login"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-brown hover:text-maroon rounded-xl border border-beige hover:border-maroon transition font-sans"
+                >
+                  <LogIn className="w-3.5 h-3.5 text-gold-600" />
+                  <span>Customer Login</span>
+                </Link>
+              )}
 
               {/* Book a Puja CTA */}
               <Link
                 href="/booking"
-                className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 text-xs font-semibold text-ivory bg-maroon hover:bg-maroon-800 rounded-xl shadow-sacred hover:shadow-sacred-lg transition duration-200 border border-gold/40 font-sans"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-5 py-2 sm:py-2.5 text-xs font-semibold text-ivory bg-maroon hover:bg-maroon-800 rounded-xl shadow-sacred hover:shadow-sacred-lg transition duration-200 border border-gold/40 font-sans whitespace-nowrap"
               >
-                <Calendar className="w-4 h-4 text-gold-300" />
-                <span>Book a Puja</span>
+                <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gold-300" />
+                <span className="hidden sm:inline">Book a Puja</span>
+                <span className="sm:hidden">Book</span>
               </Link>
 
               {/* Mobile Menu Hamburger */}
@@ -157,10 +185,12 @@ export default function Navbar() {
         {/* Mobile Navigation Drawer - Speedy Pandit Exact Style */}
         {mobileMenuOpen && (
           <div className="lg:hidden fixed inset-0 z-50 bg-white overflow-y-auto animate-in slide-in-from-right duration-200">
-            {/* Header: Hello User & Close Button */}
+            {/* Header: Hello Customer & Close Button */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-beige">
               <div>
-                <h3 className="text-base font-bold text-maroon">Hello, User</h3>
+                <h3 className="text-base font-bold text-maroon">
+                  {loggedCustomerName ? `Namaste, ${loggedCustomerName}` : 'Hello, Devotee'}
+                </h3>
                 <p className="text-xs text-brown/80 font-medium">+91 8459369260</p>
               </div>
               <button

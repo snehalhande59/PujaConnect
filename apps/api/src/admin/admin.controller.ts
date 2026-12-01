@@ -222,6 +222,92 @@ export class AdminController {
     return this.adminService.updatePuja(id, data);
   }
 
+  @Post('pujas/:pujaId/kits')
+  @ApiOperation({ summary: 'Add or update configurable Puja Kit (NONE / BASIC / COMPLETE) for a Puja' })
+  async upsertPujaKit(@Param('pujaId', ParseUUIDPipe) pujaId: string, @Body() data: any) {
+    return this.adminService.upsertPujaKit(pujaId, data);
+  }
+
+  @Delete('pujas/kits/:kitId')
+  @ApiOperation({ summary: 'Delete a configured Puja Kit' })
+  async deletePujaKit(@Param('kitId', ParseUUIDPipe) kitId: string) {
+    return this.adminService.deletePujaKit(kitId);
+  }
+
+  // ==========================================
+  // PANDIT SERVICES & AVAILABILITY MANAGEMENT
+  // ==========================================
+
+  @Get('pandits/:id/services')
+  @ApiOperation({ summary: 'Get services & custom charges assigned to a Pandit' })
+  async getPanditServices(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.getPanditServices(id);
+  }
+
+  @Post('pandits/:id/services')
+  @ApiOperation({ summary: 'Approve or update a Puja service & charges for a Pandit' })
+  async upsertPanditService(@Param('id', ParseUUIDPipe) id: string, @Body() data: any) {
+    return this.adminService.upsertPanditService(id, data);
+  }
+
+  @Delete('pandits/services/:serviceId')
+  @ApiOperation({ summary: 'Remove a Pandit service assignment' })
+  async deletePanditService(@Param('serviceId', ParseUUIDPipe) serviceId: string) {
+    return this.adminService.deletePanditService(serviceId);
+  }
+
+  @Get('pandits/:id/availability')
+  @ApiOperation({ summary: 'Get Pandit availability schedule & booked slots' })
+  async getPanditAvailability(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.getPanditAvailability(id);
+  }
+
+  @Post('pandits/:id/availability')
+  @ApiOperation({ summary: 'Add or block Pandit availability slot' })
+  async upsertPanditAvailability(@Param('id', ParseUUIDPipe) id: string, @Body() data: any) {
+    return this.adminService.upsertPanditAvailability(id, data);
+  }
+
+  @Delete('pandits/availability/:slotId')
+  @ApiOperation({ summary: 'Delete Pandit availability slot' })
+  async deletePanditAvailability(@Param('slotId', ParseUUIDPipe) slotId: string) {
+    return this.adminService.deletePanditAvailability(slotId);
+  }
+
+  // ==========================================
+  // HOROSCOPE RECOMMENDATION RULES & ANALYTICS
+  // ==========================================
+
+  @Get('horoscope/rules')
+  @ApiOperation({ summary: 'List all Horoscope Recommendation rules' })
+  async getHoroscopeRules() {
+    return this.adminService.getHoroscopeRules();
+  }
+
+  @Post('horoscope/rules')
+  @ApiOperation({ summary: 'Create a new Horoscope Recommendation rule' })
+  async createHoroscopeRule(@Body() data: any) {
+    return this.adminService.createHoroscopeRule(data);
+  }
+
+  @Patch('horoscope/rules/:id')
+  @ApiOperation({ summary: 'Update a Horoscope Recommendation rule' })
+  async updateHoroscopeRule(@Param('id', ParseUUIDPipe) id: string, @Body() data: any) {
+    return this.adminService.updateHoroscopeRule(id, data);
+  }
+
+  @Delete('horoscope/rules/:id')
+  @ApiOperation({ summary: 'Delete a Horoscope Recommendation rule' })
+  async deleteHoroscopeRule(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.deleteHoroscopeRule(id);
+  }
+
+  @Get('horoscope/analytics')
+  @ApiOperation({ summary: 'Get real database-backed Horoscope recommendation analytics' })
+  async getHoroscopeAnalytics() {
+    return this.adminService.getHoroscopeAnalytics();
+  }
+
   // ==========================================
   // REPORTS & ANALYTICS
   // ==========================================

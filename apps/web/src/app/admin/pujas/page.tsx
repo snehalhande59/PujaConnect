@@ -66,6 +66,146 @@ export default function AdminPujasPage() {
 
   const [initializing, setInitializing] = useState(false);
 
+  // Edit Puja & Kits Management State
+  const [editingPuja, setEditingPuja] = useState<any | null>(null);
+  const [editForm, setEditForm] = useState({
+    title: '',
+    description: '',
+    vidhi: '',
+    benefitsText: '',
+    availableLocationsText: '',
+    requiredSamagriText: '',
+    basePrice: 0,
+    samagriPrice: 0,
+    durationMinutes: 120,
+    isActive: true,
+  });
+  const [kitsPuja, setKitsPuja] = useState<any | null>(null);
+  const [kitForm, setKitForm] = useState({
+    kitType: 'BASIC',
+    name: 'Basic Puja Kit',
+    description: '',
+    price: 900,
+    itemsText: 'Pure Cow Ghee | 250g\nHaldi Kumkum Akshat | 1 set',
+    isAvailable: true,
+    isActive: true,
+  });
+
+  const openEditPujaModal = (p: any) => {
+    setEditingPuja(p);
+    setEditForm({
+      title: p.title || '',
+      description: p.description || '',
+      vidhi: p.vidhi || '',
+      benefitsText: Array.isArray(p.benefits) ? p.benefits.join('\n') : '',
+      availableLocationsText: Array.isArray(p.availableLocations) ? p.availableLocations.join(', ') : '',
+      requiredSamagriText: Array.isArray(p.requiredSamagri) ? p.requiredSamagri.join(', ') : '',
+      basePrice: Number(p.basePrice || 0),
+      samagriPrice: Number(p.samagriPrice || 0),
+      durationMinutes: Number(p.durationMinutes || 120),
+      isActive: Boolean(p.isActive),
+    });
+  };
+
+  const handleSaveEditPuja = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPuja) return;
+    const token = getClientToken();
+    try {
+      setSaving(true);
+      const res = await fetch(`${API_BASE_URL}/admin/pujas/${editingPuja.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          title: editForm.title,
+          description: editForm.description,
+          vidhi: editForm.vidhi,
+          benefits: editForm.benefitsText.split('\n').map((s) => s.trim()).filter(Boolean),
+          availableLocations: editForm.availableLocationsText.split(',').map((s) => s.trim()).filter(Boolean),
+          requiredSamagri: editForm.requiredSamagriText.split(',').map((s) => s.trim()).filter(Boolean),
+          basePrice: Number(editForm.basePrice),
+          samagriPrice: Number(editForm.samagriPrice),
+          durationMinutes: Number(editForm.durationMinutes),
+          isActive: editForm.isActive,
+        }),
+      });
+      if (res.ok) {
+        setMsg({ type: 'success', text: `Updated ${editForm.title} successfully.` });
+        setEditingPuja(null);
+        await fetchPujas();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setMsg({ type: 'error', text: err.message || 'Update failed.' });
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveKit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!kitsPuja) return;
+    const token = getClientToken();
+    const includedItems = kitForm.itemsText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const [name, qty] = line.split('|').map((s) => s.trim());
+        return { name, quantity: qty || '1 pack' };
+      });
+
+    try {
+      setSaving(true);
+      const res = await fetch(`${API_BASE_URL}/admin/pujas/${kitsPuja.id}/kits`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          kitType: kitForm.kitType,
+          name: kitForm.name.trim(),
+          description: kitForm.description.trim(),
+          price: Number(kitForm.price),
+          includedItems,
+          isAvailable: kitForm.isAvailable,
+          isActive: kitForm.isActive,
+        }),
+      });
+      if (res.ok) {
+        setMsg({ type: 'success', text: `Kit '${kitForm.name}' saved for ${kitsPuja.title}.` });
+        await fetchPujas();
+        const refreshed = await fetch(`${API_BASE_URL}/admin/pujas?limit=100`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }).then((r) => (r.ok ? r.json() : null));
+        const list = refreshed?.data?.pujas || refreshed?.pujas || refreshed?.data || [];
+        const updatedPuja = list.find((x: any) => x.id === kitsPuja.id);
+        if (updatedPuja) setKitsPuja(updatedPuja);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteKit = async (kitId: string) => {
+    const token = getClientToken();
+    await fetch(`${API_BASE_URL}/admin/pujas/kits/${kitId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    await fetchPujas();
+    if (kitsPuja) {
+      setKitsPuja({
+        ...kitsPuja,
+        kits: (kitsPuja.kits || []).filter((k: any) => k.id !== kitId),
+      });
+    }
+  };
+
   const handleInitializeCatalog = async () => {
     const token = getClientToken();
     try {
@@ -218,6 +358,7 @@ export default function AdminPujasPage() {
                     <th className="p-4">Duration</th>
                     <th className="p-4">Purohits Req.</th>
                     <th className="p-4">Status</th>
+                    <th className="p-4 text-right">Manage</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
@@ -266,6 +407,23 @@ export default function AdminPujasPage() {
                         >
                           {p.isActive ? 'ACTIVE' : 'INACTIVE'}
                         </span>
+                      </td>
+
+                      <td className="p-4 text-right space-x-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditPujaModal(p)}
+                          className="px-2.5 py-1 rounded-lg border border-stone-200 hover:bg-stone-100 text-[11px] font-semibold cursor-pointer"
+                        >
+                          Edit & Vidhi
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setKitsPuja(p)}
+                          className="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 text-[11px] font-semibold cursor-pointer"
+                        >
+                          Kits ({Array.isArray(p.kits) ? p.kits.length : 0})
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -381,6 +539,224 @@ export default function AdminPujasPage() {
                 >
                   {saving ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <Check className="w-4 h-4" />}
                   <span>Save Puja to Catalog</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Edit Puja Details & Vidhi Modal */}
+      {editingPuja && (
+        <div className="fixed inset-0 bg-stone-900/40 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-stone-200 rounded-2xl p-6 max-w-xl w-full space-y-4 shadow-xl text-xs">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="font-bold text-sm">Edit Puja: {editingPuja.title}</h3>
+              <button type="button" onClick={() => setEditingPuja(null)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditPuja} className="space-y-3">
+              <div>
+                <label className="block font-semibold mb-1">Title</label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.title}
+                  onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-stone-300"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold mb-1">Base Price (₹)</label>
+                  <input
+                    type="number"
+                    required
+                    value={editForm.basePrice}
+                    onChange={(e) => setEditForm({ ...editForm, basePrice: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-stone-300"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Samagri Base (₹)</label>
+                  <input
+                    type="number"
+                    value={editForm.samagriPrice}
+                    onChange={(e) => setEditForm({ ...editForm, samagriPrice: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-stone-300"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Duration (mins)</label>
+                  <input
+                    type="number"
+                    value={editForm.durationMinutes}
+                    onChange={(e) => setEditForm({ ...editForm, durationMinutes: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-stone-300"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Description</label>
+                <textarea
+                  rows={2}
+                  value={editForm.description}
+                  onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-stone-300"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Vidhi Steps (one per line)</label>
+                <textarea
+                  rows={3}
+                  value={editForm.vidhi}
+                  onChange={(e) => setEditForm({ ...editForm, vidhi: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-stone-300"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Benefits (one per line)</label>
+                <textarea
+                  rows={2}
+                  value={editForm.benefitsText}
+                  onChange={(e) => setEditForm({ ...editForm, benefitsText: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-stone-300"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold mb-1">Available Locations (comma separated)</label>
+                  <input
+                    type="text"
+                    value={editForm.availableLocationsText}
+                    onChange={(e) => setEditForm({ ...editForm, availableLocationsText: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-stone-300"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Required Samagri (comma separated)</label>
+                  <input
+                    type="text"
+                    value={editForm.requiredSamagriText}
+                    onChange={(e) => setEditForm({ ...editForm, requiredSamagriText: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-stone-300"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-between pt-2">
+                <label className="flex items-center gap-2 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={editForm.isActive}
+                    onChange={(e) => setEditForm({ ...editForm, isActive: e.target.checked })}
+                  />
+                  <span>Active in Marketplace</span>
+                </label>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-5 py-2 bg-amber-600 text-white font-bold rounded-xl cursor-pointer"
+                >
+                  {saving ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Manage Puja Kits Modal */}
+      {kitsPuja && (
+        <div className="fixed inset-0 bg-stone-900/40 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-stone-200 rounded-2xl p-6 max-w-xl w-full space-y-4 shadow-xl text-xs">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="font-bold text-sm">Configure Kits for {kitsPuja.title}</h3>
+              <button type="button" onClick={() => setKitsPuja(null)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {(kitsPuja.kits || []).map((k: any) => (
+                <div key={k.id} className="p-3 rounded-xl border border-stone-200 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-bold text-stone-900">
+                      {k.name} ({k.kitType}) — ₹{Number(k.price).toLocaleString('en-IN')}
+                    </p>
+                    <p className="text-[11px] text-stone-500">
+                      {k.isAvailable ? 'Available' : 'Unavailable'} • {k.isActive ? 'Active' : 'Inactive'} •{' '}
+                      {Array.isArray(k.includedItems) ? k.includedItems.length : 0} items
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteKit(k.id)}
+                    className="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-700 font-semibold cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <form onSubmit={handleSaveKit} className="space-y-3 pt-3 border-t">
+              <p className="font-bold text-stone-800">Add / Update Kit Option</p>
+              <div className="grid grid-cols-3 gap-2">
+                <select
+                  value={kitForm.kitType}
+                  onChange={(e) => setKitForm({ ...kitForm, kitType: e.target.value })}
+                  className="px-3 py-2 rounded-xl border border-stone-300"
+                >
+                  <option value="NONE">NONE</option>
+                  <option value="BASIC">BASIC</option>
+                  <option value="COMPLETE">COMPLETE</option>
+                </select>
+                <input
+                  type="text"
+                  required
+                  placeholder="Kit Name"
+                  value={kitForm.name}
+                  onChange={(e) => setKitForm({ ...kitForm, name: e.target.value })}
+                  className="px-3 py-2 rounded-xl border border-stone-300"
+                />
+                <input
+                  type="number"
+                  required
+                  placeholder="Price (₹)"
+                  value={kitForm.price}
+                  onChange={(e) => setKitForm({ ...kitForm, price: Number(e.target.value) })}
+                  className="px-3 py-2 rounded-xl border border-stone-300"
+                />
+              </div>
+              <input
+                type="text"
+                placeholder="Kit description"
+                value={kitForm.description}
+                onChange={(e) => setKitForm({ ...kitForm, description: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-stone-300"
+              />
+              <textarea
+                rows={3}
+                placeholder="One item per line: Item Name | Quantity"
+                value={kitForm.itemsText}
+                onChange={(e) => setKitForm({ ...kitForm, itemsText: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-stone-300 font-mono"
+              />
+              <div className="flex items-center justify-between">
+                <label className="flex items-center gap-2 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={kitForm.isAvailable}
+                    onChange={(e) => setKitForm({ ...kitForm, isAvailable: e.target.checked })}
+                  />
+                  <span>In Stock / Available</span>
+                </label>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-4 py-2 bg-amber-600 text-white font-bold rounded-xl cursor-pointer"
+                >
+                  Save Kit Option
                 </button>
               </div>
             </form>

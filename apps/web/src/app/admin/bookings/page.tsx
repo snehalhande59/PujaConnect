@@ -321,9 +321,14 @@ export default function AdminBookingsPage() {
                             <Sparkles className="w-3.5 h-3.5 text-amber-600" />
                             <span>{pujaTitle}</span>
                           </div>
-                          {b.includeSamagri && (
+                          {b.recommendationLog?.rule && (
+                            <span className="inline-block mt-1 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-900">
+                              Recommended ({b.recommendationLog.rule.planet})
+                            </span>
+                          )}
+                          {(b.kitName || b.includeSamagri) && (
                             <span className="text-[10px] text-emerald-700 font-medium block mt-0.5">
-                              + Samagri Kit Included
+                              + {b.kitName || 'Samagri Kit Included'}
                             </span>
                           )}
                         </td>

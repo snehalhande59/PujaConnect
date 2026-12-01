@@ -29,6 +29,10 @@ export class PujasService {
         category: {
           select: { id: true, name: true, slug: true },
         },
+        kits: {
+          where: { isActive: true },
+          orderBy: { sortOrder: 'asc' },
+        },
       },
       orderBy: { title: 'asc' },
     });
@@ -43,7 +47,12 @@ export class PujasService {
         : { slug: idOrSlug, isActive: true, isDeleted: false },
       include: {
         category: true,
+        kits: {
+          where: { isActive: true },
+          orderBy: { sortOrder: 'asc' },
+        },
         panditServices: {
+          where: { isActive: true, isApproved: true },
           include: {
             panditProfile: {
               select: {
@@ -54,8 +63,15 @@ export class PujasService {
                 averageRating: true,
                 totalReviews: true,
                 city: true,
+                state: true,
+                serviceAreas: true,
                 languages: true,
+                specializations: true,
+                basePrice: true,
+                travelCharges: true,
+                additionalCharges: true,
                 verificationStatus: true,
+                isAvailable: true,
               },
             },
           },

@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useLanguage } from '../context/LanguageContext';
 import { Puja, PanditProfile, Booking } from '../types';
 
 // Auth Screens
@@ -61,15 +62,15 @@ import { PanditProfileScreen } from '../screens/pandit/PanditProfileScreen';
 import { PanditVerificationScreen } from '../screens/pandit/PanditVerificationScreen';
 
 export const RootNavigator: React.FC = () => {
-  const { user, role, isLoading } = useAuth();
+  const { user, role, isLoading, logout } = useAuth();
   const { itemCount } = useCart();
+  const { nativeLanguageName, setLanguage, t } = useLanguage();
   const insets = useSafeAreaInsets();
   // Fixed, non-jumping height for bottomNav
   const bottomNavPadding = Platform.OS === 'ios' ? Math.max(insets.bottom, 12) : 6;
   const bottomNavHeight = 58 + (Platform.OS === 'ios' ? Math.max(insets.bottom, 12) : 6);
 
   // Language state
-  const [currentLanguage, setCurrentLanguage] = useState('English');
   const [showLanguageModal, setShowLanguageModal] = useState(false);
 
   // Auth flow route
@@ -104,6 +105,8 @@ export const RootNavigator: React.FC = () => {
     pandit?: PanditProfile;
     booking?: Booking;
     initialKitTier?: 'NONE' | 'BASIC' | 'COMPLETE';
+    selectedKitId?: string;
+    recommendationLogId?: string;
   }>({ type: 'none' });
 
   // Pandit Navigation State
@@ -271,7 +274,7 @@ export const RootNavigator: React.FC = () => {
           <WelcomeScreen
             onSelectUser={() => setAuthRoute('customer_login')}
             onLanguagePress={() => setShowLanguageModal(true)}
-            currentLanguage={currentLanguage}
+            currentLanguage={nativeLanguageName}
           />
         )}
 
@@ -328,8 +331,8 @@ export const RootNavigator: React.FC = () => {
 
         <LanguageModal
           visible={showLanguageModal}
-          selectedLanguage={currentLanguage}
-          onSelectLanguage={(lang: LanguageOption) => setCurrentLanguage(lang.name)}
+          selectedLanguage={nativeLanguageName}
+          onSelectLanguage={(lang: LanguageOption) => setLanguage(lang.code)}
           onClose={() => setShowLanguageModal(false)}
         />
       </>
@@ -376,8 +379,16 @@ export const RootNavigator: React.FC = () => {
       return (
         <PujaDetailScreen
           puja={customerDetailView.puja}
+          recommendationLogId={customerDetailView.recommendationLogId}
           onBack={() => setCustomerDetailView({ type: 'none' })}
-          onBookNow={(p) => setCustomerDetailView({ type: 'booking_flow', puja: p })}
+          onBookNow={(p, kitId, recId) =>
+            setCustomerDetailView({
+              type: 'booking_flow',
+              puja: p,
+              selectedKitId: kitId,
+              recommendationLogId: recId || customerDetailView.recommendationLogId,
+            })
+          }
         />
       );
     }
@@ -405,6 +416,8 @@ export const RootNavigator: React.FC = () => {
           initialPuja={customerDetailView.puja}
           initialPandit={customerDetailView.pandit}
           initialKitTier={customerDetailView.initialKitTier}
+          initialKitId={customerDetailView.selectedKitId}
+          recommendationLogId={customerDetailView.recommendationLogId}
           onBack={() => setCustomerDetailView({ type: 'none' })}
           onBookingSuccess={(booking) =>
             setCustomerDetailView({ type: 'booking_confirm', booking })
@@ -494,13 +507,24 @@ export const RootNavigator: React.FC = () => {
 
     if (customerDetailView.type === 'profile') {
       return (
-        <CustomerProfileScreen
-          onBack={() => setCustomerDetailView({ type: 'none' })}
-          onNavigateAddresses={() => setCustomerDetailView({ type: 'addresses' })}
-          onNavigateOrders={() => setCustomerDetailView({ type: 'orders' })}
-          onSelectLanguage={() => setShowLanguageModal(true)}
-          onSwitchToPandit={() => setAuthRoute('pandit_login')}
-        />
+        <>
+          <CustomerProfileScreen
+            onBack={() => setCustomerDetailView({ type: 'none' })}
+            onNavigateAddresses={() => setCustomerDetailView({ type: 'addresses' })}
+            onNavigateOrders={() => setCustomerDetailView({ type: 'orders' })}
+            onSelectLanguage={() => setShowLanguageModal(true)}
+            onSwitchToPandit={async () => {
+              await logout();
+              setAuthRoute('pandit_login');
+            }}
+          />
+          <LanguageModal
+            visible={showLanguageModal}
+            selectedLanguage={nativeLanguageName}
+            onSelectLanguage={(lang: LanguageOption) => setLanguage(lang.code)}
+            onClose={() => setShowLanguageModal(false)}
+          />
+        </>
       );
     }
 
@@ -511,6 +535,13 @@ export const RootNavigator: React.FC = () => {
           {customerTab === 'home' && (
             <CustomerHomeScreen
               onNavigatePujaDetail={(p) => setCustomerDetailView({ type: 'puja_detail', puja: p })}
+              onNavigateRecommendedPuja={(p, recId) =>
+                setCustomerDetailView({
+                  type: 'puja_detail',
+                  puja: p,
+                  recommendationLogId: recId,
+                })
+              }
               onNavigatePanditDetail={(p) =>
                 setCustomerDetailView({ type: 'pandit_detail', pandit: p })
               }
@@ -587,7 +618,7 @@ export const RootNavigator: React.FC = () => {
             <Text
               style={[styles.navText, customerTab === 'home' && styles.navTextActive]}
             >
-              Home
+              {t('tab_home')}
             </Text>
           </TouchableOpacity>
 
@@ -604,7 +635,7 @@ export const RootNavigator: React.FC = () => {
             <Text
               style={[styles.navText, customerTab === 'muhurth' && styles.navTextActive]}
             >
-              Muhurth
+              {t('tab_muhurth')}
             </Text>
           </TouchableOpacity>
 
@@ -621,7 +652,7 @@ export const RootNavigator: React.FC = () => {
             <Text
               style={[styles.navText, customerTab === 'puja' && styles.navTextActive]}
             >
-              Puja
+              {t('tab_puja')}
             </Text>
           </TouchableOpacity>
 
@@ -638,7 +669,7 @@ export const RootNavigator: React.FC = () => {
             <Text
               style={[styles.navText, customerTab === 'feed' && styles.navTextActive]}
             >
-              Feed
+              {t('tab_feed')}
             </Text>
           </TouchableOpacity>
 
@@ -655,15 +686,15 @@ export const RootNavigator: React.FC = () => {
             <Text
               style={[styles.navText, customerTab === 'wallet' && styles.navTextActive]}
             >
-              Wallet
+              {t('tab_wallet')}
             </Text>
           </TouchableOpacity>
         </View>
 
         <LanguageModal
           visible={showLanguageModal}
-          selectedLanguage={currentLanguage}
-          onSelectLanguage={(lang: LanguageOption) => setCurrentLanguage(lang.name)}
+          selectedLanguage={nativeLanguageName}
+          onSelectLanguage={(lang: LanguageOption) => setLanguage(lang.code)}
           onClose={() => setShowLanguageModal(false)}
         />
 

@@ -76,6 +76,19 @@ enum DayOfWeek {
   SUNDAY
 }
 
+enum PujaKitType {
+  NONE
+  BASIC
+  COMPLETE
+}
+
+enum RecommendationStatus {
+  GENERATED
+  VIEWED
+  SELECTED
+  BOOKED
+}
+
 model User {
   id              String           @id @default(uuid()) @db.Uuid
   email           String           @unique
@@ -111,11 +124,43 @@ model CustomerProfile {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  addresses   Address[]
-  bookings    Booking[]
-  orders      Order[]
-  cart        Cart?
+  user               User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addresses          Address[]
+  bookings           Booking[]
+  orders             Order[]
+  cart               Cart?
+  kundali            CustomerKundali?
+  recommendationLogs HoroscopeRecommendationLog[]
+}
+
+model CustomerKundali {
+  id                 String          @id @default(uuid()) @db.Uuid
+  customerProfileId  String          @unique @db.Uuid
+  birthDate          DateTime?       @db.Date
+  birthTime          String?
+  birthPlace         String?
+  birthLatitude      Decimal?        @db.Decimal(9, 6)
+  birthLongitude     Decimal?        @db.Decimal(9, 6)
+  birthTimezone      String?         @default("Asia/Kolkata")
+  gender             String?
+  moonSign           String?
+  moonSignLord       String?
+  nakshatra          String?
+  nakshatraPada      Int?
+  ascendant          String?
+  ascendantLord      String?
+  sunSign            String?
+  planetaryPositions Json?
+  houses             Json?
+  doshaSummary       Json?
+  isComplete         Boolean         @default(false)
+  calculatedAt       DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  customerProfile    CustomerProfile @relation(fields: [customerProfileId], references: [id], onDelete: Cascade)
+
+  @@index([moonSign])
 }
 
 model PanditProfile {
@@ -131,6 +176,8 @@ model PanditProfile {
   serviceAreas       String[]
   bio                String?
   basePrice          Decimal?           @db.Decimal(10, 2)
+  travelCharges      Decimal            @default(0.00) @db.Decimal(10, 2)
+  additionalCharges  Decimal            @default(0.00) @db.Decimal(10, 2)
   verificationStatus VerificationStatus @default(PENDING)
   rejectionReason    String?
   averageRating      Decimal            @default(0.0) @db.Decimal(3, 2)
@@ -178,45 +225,76 @@ model PujaCategory {
 }
 
 model Puja {
-  id              String          @id @default(uuid()) @db.Uuid
-  categoryId      String          @db.Uuid
-  title           String
-  slug            String          @unique
-  description     String
-  basePrice       Decimal         @db.Decimal(10, 2)
-  samagriPrice    Decimal         @default(0.00) @db.Decimal(10, 2)
-  durationMinutes Int             @default(60)
-  requiredPandits Int             @default(1)
-  languages       String[]
-  requiredSamagri String[]
-  imageUrl        String?
-  isActive        Boolean         @default(true)
-  isDeleted       Boolean         @default(false)
-  deletedAt       DateTime?
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  id                 String          @id @default(uuid()) @db.Uuid
+  categoryId         String          @db.Uuid
+  title              String
+  slug               String          @unique
+  description        String
+  vidhi              String?
+  benefits           String[]        @default([])
+  availableLocations String[]        @default([])
+  basePrice          Decimal         @db.Decimal(10, 2)
+  samagriPrice       Decimal         @default(0.00) @db.Decimal(10, 2)
+  durationMinutes    Int             @default(60)
+  requiredPandits    Int             @default(1)
+  languages          String[]
+  requiredSamagri    String[]
+  imageUrl           String?
+  isActive           Boolean         @default(true)
+  isDeleted          Boolean         @default(false)
+  deletedAt          DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
 
-  category        PujaCategory    @relation(fields: [categoryId], references: [id])
-  panditServices  PanditService[]
-  bookings        Booking[]
+  category            PujaCategory                  @relation(fields: [categoryId], references: [id])
+  kits                PujaKit[]
+  panditServices      PanditService[]
+  bookings            Booking[]
+  recommendationRules HoroscopeRecommendationRule[]
+  recommendationLogs  HoroscopeRecommendationLog[]
 
   @@index([categoryId])
   @@index([slug])
 }
 
-model PanditService {
-  id              String        @id @default(uuid()) @db.Uuid
-  panditProfileId String        @db.Uuid
-  pujaId          String        @db.Uuid
-  customPrice     Decimal?      @db.Decimal(10, 2)
-  isActive        Boolean       @default(true)
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+model PujaKit {
+  id            String      @id @default(uuid()) @db.Uuid
+  pujaId        String      @db.Uuid
+  kitType       PujaKitType
+  name          String
+  description   String?
+  price         Decimal     @default(0.00) @db.Decimal(10, 2)
+  includedItems Json?
+  isAvailable   Boolean     @default(true)
+  isActive      Boolean     @default(true)
+  sortOrder     Int         @default(0)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
 
-  panditProfile   PanditProfile @relation(fields: [panditProfileId], references: [id], onDelete: Cascade)
-  puja            Puja          @relation(fields: [pujaId], references: [id], onDelete: Cascade)
+  puja          Puja        @relation(fields: [pujaId], references: [id], onDelete: Cascade)
+  bookings      Booking[]
+
+  @@unique([pujaId, kitType])
+  @@index([pujaId, isActive])
+}
+
+model PanditService {
+  id                String        @id @default(uuid()) @db.Uuid
+  panditProfileId   String        @db.Uuid
+  pujaId            String        @db.Uuid
+  customPrice       Decimal?      @db.Decimal(10, 2)
+  travelCharges     Decimal?      @db.Decimal(10, 2)
+  additionalCharges Decimal?      @db.Decimal(10, 2)
+  isApproved        Boolean       @default(true)
+  isActive          Boolean       @default(true)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  panditProfile     PanditProfile @relation(fields: [panditProfileId], references: [id], onDelete: Cascade)
+  puja              Puja          @relation(fields: [pujaId], references: [id], onDelete: Cascade)
 
   @@unique([panditProfileId, pujaId])
+  @@index([pujaId, isActive, isApproved])
 }
 
 model Availability {
@@ -261,6 +339,8 @@ model Booking {
   customerProfileId   String        @db.Uuid
   panditProfileId     String        @db.Uuid
   pujaId              String        @db.Uuid
+  pujaKitId           String?       @db.Uuid
+  kitName             String?
   pujaDate            DateTime      @db.Date
   pujaTimeSlot        String
   pujaLanguage        String
@@ -269,19 +349,25 @@ model Booking {
   pincode             String
   includeSamagri      Boolean       @default(false)
   pujaFee             Decimal       @db.Decimal(10, 2)
+  panditDakshina      Decimal       @default(0.00) @db.Decimal(10, 2)
   samagriFee          Decimal       @default(0.00) @db.Decimal(10, 2)
+  travelCharges       Decimal       @default(0.00) @db.Decimal(10, 2)
+  additionalCharges   Decimal       @default(0.00) @db.Decimal(10, 2)
   platformFee         Decimal       @default(0.00) @db.Decimal(10, 2)
   discountAmount      Decimal       @default(0.00) @db.Decimal(10, 2)
   totalAmount         Decimal       @db.Decimal(10, 2)
   status              BookingStatus @default(PENDING)
   specialInstructions String?
   cancellationReason  String?
+  recommendationLogId String?       @db.Uuid
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
 
   customerProfile     CustomerProfile @relation(fields: [customerProfileId], references: [id])
   panditProfile       PanditProfile   @relation(fields: [panditProfileId], references: [id])
   puja                Puja            @relation(fields: [pujaId], references: [id])
+  pujaKit             PujaKit?        @relation(fields: [pujaKitId], references: [id], onDelete: SetNull)
+  recommendationLog   HoroscopeRecommendationLog?
   bookingItems        BookingItem[]
   payments            Payment[]
   reviews             Review[]
@@ -291,7 +377,56 @@ model Booking {
   @@index([bookingNumber])
   @@index([customerProfileId])
   @@index([panditProfileId, pujaDate])
+  @@index([pujaKitId])
   @@index([status])
+}
+
+model HoroscopeRecommendationRule {
+  id                      String   @id @default(uuid()) @db.Uuid
+  title                   String
+  planet                  String
+  conditionType           String
+  conditionConfig         Json?
+  pujaId                  String   @db.Uuid
+  reasonTemplate          String
+  astrologicalExplanation String
+  traditionalBenefits     String[] @default([])
+  priority                Int      @default(10)
+  isActive                Boolean  @default(true)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  puja                    Puja     @relation(fields: [pujaId], references: [id], onDelete: Cascade)
+  logs                    HoroscopeRecommendationLog[]
+
+  @@index([isActive, priority])
+  @@index([pujaId])
+}
+
+model HoroscopeRecommendationLog {
+  id                String               @id @default(uuid()) @db.Uuid
+  customerProfileId String               @db.Uuid
+  ruleId            String?              @db.Uuid
+  pujaId            String               @db.Uuid
+  chartFactors      String[]             @default([])
+  explanation       String
+  status            RecommendationStatus @default(GENERATED)
+  generatedDate     DateTime             @db.Date
+  selectedAt        DateTime?
+  bookedAt          DateTime?
+  bookingId         String?              @unique @db.Uuid
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  customerProfile   CustomerProfile              @relation(fields: [customerProfileId], references: [id], onDelete: Cascade)
+  rule              HoroscopeRecommendationRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  puja              Puja                         @relation(fields: [pujaId], references: [id], onDelete: Cascade)
+  booking           Booking?                     @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
+  @@unique([customerProfileId, pujaId, generatedDate])
+  @@index([customerProfileId, generatedDate])
+  @@index([status])
+  @@index([pujaId])
 }
 
 model BookingItem {

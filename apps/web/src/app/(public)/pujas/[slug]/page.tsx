@@ -1,56 +1,125 @@
 'use client';
 
-import { useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useState, useEffect, Suspense } from 'react';
+import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import Navbar from '@/components/navbar/Navbar';
 import Footer from '@/components/layout/Footer';
-import { POPULAR_PUJA_CATEGORIES_DATA, FEATURED_PANDITS_DATA } from '@/lib/cultural-images';
 import {
   Clock,
   ShieldCheck,
   Calendar,
   Sparkles,
-  Flame,
-  CheckCircle,
+  CheckCircle2,
   ArrowRight,
-  ArrowLeft,
-  Star,
   MapPin,
-  Gift,
-  HelpCircle,
+  Package,
+  Loader2,
+  Star,
+  AlertCircle,
 } from 'lucide-react';
 
-export default function PujaDetailPage() {
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || 'https://pujaconnect-api-he9b.onrender.com/api/v1';
+
+function PujaDetailContent() {
   const params = useParams();
-  const router = useRouter();
+  const searchParams = useSearchParams();
   const slug = params?.slug as string;
+  const recommendationLogId = searchParams.get('recommendationLogId') || '';
 
-  const puja =
-    POPULAR_PUJA_CATEGORIES_DATA.find((p) => p.slug === slug) ||
-    POPULAR_PUJA_CATEGORIES_DATA[0];
+  const [puja, setPuja] = useState<any>(null);
+  const [eligiblePandits, setEligiblePandits] = useState<any[]>([]);
+  const [selectedKitId, setSelectedKitId] = useState<string>('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const [includeSamagri, setIncludeSamagri] = useState(true);
+  useEffect(() => {
+    if (!slug) return;
+    setLoading(true);
+    setError(null);
 
-  // Pandits specialized in this ritual
-  const matchingPandits = FEATURED_PANDITS_DATA.filter((p) =>
-    p.specialties.some((s) => s.toLowerCase().includes(puja.name.toLowerCase().split(' ')[0]))
-  );
-  const displayPandits = matchingPandits.length > 0 ? matchingPandits : FEATURED_PANDITS_DATA.slice(0, 2);
+    Promise.all([
+      fetch(`${API_BASE_URL}/pujas/${encodeURIComponent(slug)}`).then(async (res) => {
+        if (!res.ok) throw new Error('Puja service not found.');
+        return res.json();
+      }),
+      fetch(`${API_BASE_URL}/pandits?pujaId=${encodeURIComponent(slug)}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+    ])
+      .then(([pujaJson, panditsJson]) => {
+        const p = pujaJson?.data || pujaJson;
+        setPuja(p);
+        const kits = Array.isArray(p?.kits) ? p.kits : [];
+        const defaultKit = kits.find((k: any) => k.isAvailable && k.kitType === 'BASIC') || kits[0];
+        if (defaultKit) {
+          setSelectedKitId(defaultKit.id);
+        }
+
+        const panditsList = Array.isArray(panditsJson) ? panditsJson : panditsJson?.data || [];
+        if (Array.isArray(panditsList)) {
+          setEligiblePandits(panditsList);
+        }
+      })
+      .catch((e: any) => setError(e?.message || 'Unable to load puja details.'))
+      .finally(() => setLoading(false));
+  }, [slug]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex flex-col bg-ivory text-brown">
+        <Navbar />
+        <div className="flex-1 flex items-center justify-center p-12 gap-3 text-maroon font-semibold text-sm">
+          <Loader2 className="w-6 h-6 animate-spin" />
+          <span>Loading live Puja details from database...</span>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (error || !puja) {
+    return (
+      <div className="min-h-screen flex flex-col bg-ivory text-brown">
+        <Navbar />
+        <div className="flex-1 flex flex-col items-center justify-center p-12 space-y-4">
+          <AlertCircle className="w-10 h-10 text-rose-600" />
+          <h2 className="text-xl font-heading font-bold text-maroon">Puja Details Unavailable</h2>
+          <p className="text-xs text-brown/75">{error || 'This ceremony could not be found.'}</p>
+          <Link href="/pujas" className="px-5 py-2.5 bg-maroon text-ivory text-xs font-bold rounded-xl">
+            Browse Active Pujas
+          </Link>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
+  const kits: any[] = Array.isArray(puja.kits) ? puja.kits : [];
+  const selectedKit = kits.find((k) => k.id === selectedKitId) || null;
+  const bookingUrl = `/booking?puja=${encodeURIComponent(puja.slug || puja.id)}${
+    selectedKit ? `&kitId=${encodeURIComponent(selectedKit.id)}` : ''
+  }${recommendationLogId ? `&recommendationLogId=${encodeURIComponent(recommendationLogId)}` : ''}`;
+
+  const vidhiLines = (puja.vidhi || '')
+    .split('\n')
+    .map((s: string) => s.trim())
+    .filter(Boolean);
 
   return (
-    <div className="min-h-screen flex flex-col bg-ivory text-brown">
+    <div className="min-h-screen flex flex-col bg-ivory text-brown font-sans">
       <Navbar />
 
-      {/* Breadcrumb Bar */}
+      {/* Breadcrumb */}
       <div className="bg-white border-b border-beige py-3 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto flex items-center gap-2 text-xs font-sans text-brown/70">
+        <div className="max-w-7xl mx-auto flex items-center gap-2 text-xs text-brown/70">
           <Link href="/" className="hover:text-maroon">Home</Link>
           <span>/</span>
           <Link href="/pujas" className="hover:text-maroon">Sacred Pujas</Link>
           <span>/</span>
-          <span className="text-maroon font-semibold">{puja.name}</span>
+          <span className="text-maroon font-semibold">{puja.title}</span>
         </div>
       </div>
 
@@ -62,236 +131,269 @@ export default function PujaDetailPage() {
             <div className="space-y-4">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold/15 border border-gold/40 text-gold-300 text-xs font-semibold">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>100% Shastric Vidhi Guaranteed</span>
+                <span>{puja.category?.name || 'Shastric Vedic Ceremony'}</span>
               </div>
 
               <h1 className="text-3xl sm:text-5xl font-heading font-bold text-ivory tracking-tight">
-                {puja.name}
+                {puja.title}
               </h1>
-              <p className="text-lg font-devanagari text-gold-300 font-bold">
-                {puja.devanagari}
+
+              <p className="text-sm text-beige/90 leading-relaxed max-w-xl">
+                {puja.description}
               </p>
 
-              <p className="text-sm font-sans text-beige/90 leading-relaxed max-w-xl">
-                {puja.desc}
-              </p>
-
-              {/* Badges / Inclusions */}
-              <div className="flex flex-wrap gap-4 pt-2">
+              <div className="flex flex-wrap gap-3 pt-2">
                 <div className="flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-xl border border-white/10 text-xs">
                   <Clock className="w-4 h-4 text-gold-300" />
-                  <span>Duration: <strong>{puja.duration}</strong></span>
+                  <span>Duration: <strong>{puja.durationMinutes} mins</strong></span>
                 </div>
                 <div className="flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-xl border border-white/10 text-xs">
                   <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  <span>Purohits: <strong>{puja.requiredPandits} Gurukul Pandit</strong></span>
+                  <span>Pandits Required: <strong>{puja.requiredPandits || 1}</strong></span>
                 </div>
+                {Array.isArray(puja.availableLocations) && puja.availableLocations.length > 0 && (
+                  <div className="flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-xl border border-white/10 text-xs">
+                    <MapPin className="w-4 h-4 text-gold-300" />
+                    <span>Locations: <strong>{puja.availableLocations.join(', ')}</strong></span>
+                  </div>
+                )}
               </div>
 
-              {/* Price & Booking Call to Action */}
-              <div className="pt-4 flex flex-wrap items-center gap-4">
+              <div className="pt-4 flex flex-wrap items-center gap-5">
                 <div>
-                  <span className="text-[11px] text-beige/70 block uppercase tracking-wider">Starting Dakshina</span>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl sm:text-3xl font-heading font-bold text-gold-300">
-                      {puja.startingPriceNotice}
-                    </span>
-                    {puja.originalPriceNotice && (
-                      <span className="text-sm line-through text-beige/60">
-                        {puja.originalPriceNotice}
-                      </span>
-                    )}
-                    {puja.discountBadge && (
-                      <span className="text-xs bg-emerald-700 text-white px-2 py-0.5 rounded font-bold">
-                        {puja.discountBadge}
-                      </span>
-                    )}
-                  </div>
+                  <span className="text-[11px] text-beige/70 block uppercase tracking-wider">
+                    Base Puja Charges
+                  </span>
+                  <span className="text-3xl font-heading font-bold text-gold-300">
+                    ₹{Number(puja.basePrice).toLocaleString('en-IN')}
+                  </span>
                 </div>
 
                 <Link
-                  href={`/booking?puja=${puja.slug}`}
+                  href={bookingUrl}
                   className="px-8 py-3.5 bg-gradient-to-r from-saffron to-maroon text-ivory font-semibold text-sm rounded-xl shadow-sacred hover:shadow-sacred-lg border border-gold/40 flex items-center gap-2 transition"
                 >
                   <Calendar className="w-4 h-4 text-gold-200" />
-                  <span>Book This Ceremony Now</span>
+                  <span>Book This Pooja</span>
+                  <ArrowRight className="w-4 h-4 text-gold-200" />
                 </Link>
               </div>
             </div>
 
-            {/* Authentic Ceremony Photograph */}
             <div className="relative h-80 sm:h-96 w-full rounded-3xl overflow-hidden border-2 border-gold/40 shadow-2xl bg-black">
               <Image
-                src={puja.image}
-                alt={puja.name}
+                src={puja.imageUrl || '/images/pujas/satyanarayan.jpg'}
+                alt={puja.title}
                 fill
                 priority
                 sizes="(max-width: 1024px) 100vw, 50vw"
                 className="object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-              <div className="absolute bottom-4 left-4 right-4 bg-white/95 backdrop-blur-md rounded-2xl p-3 border border-gold/30 flex items-center justify-between text-xs text-brown font-sans shadow-lg">
-                <span className="flex items-center gap-1.5 font-semibold text-maroon">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  Authentic Traditional Setup
-                </span>
-                <span className="text-brown/70 font-devanagari">॥ शुभ मुहूर्त ॥</span>
-              </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Main Body Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 flex-1 space-y-16">
-        {/* Spiritual Significance & Purpose */}
-        <section className="bg-white rounded-3xl p-8 sm:p-10 border border-beige shadow-sacred">
-          <div className="max-w-3xl space-y-4">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-maroon font-sans">
-              <Flame className="w-4 h-4 text-saffron" />
-              <span>Vedic Vidhi Insights</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-heading font-bold text-brown">
-              Spiritual Significance & Benefits
-            </h2>
-            <p className="text-sm font-sans text-brown/80 leading-relaxed">
-              {puja.significance}
-            </p>
-            <p className="text-sm font-sans text-brown/75 leading-relaxed pt-2">
-              Performed with sacred Sanskrit mantras passed down through generations, this ritual removes negative energies (Doshas), aligns positive planetary vibrations, and brings health, prosperity, and peace to your family.
-            </p>
-          </div>
-        </section>
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 flex-1 w-full space-y-10">
+        {/* Vidhi & Benefits */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <section className="bg-white rounded-3xl p-6 sm:p-8 border border-beige shadow-sacred space-y-4">
+            <h2 className="text-xl font-heading font-bold text-maroon">Shastric Vidhi (Ritual Procedure)</h2>
+            {vidhiLines.length > 0 ? (
+              <ul className="space-y-2.5 text-xs text-brown/85">
+                {vidhiLines.map((step: string, i: number) => (
+                  <li key={i} className="flex items-start gap-2.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-brown/75">{puja.description}</p>
+            )}
+          </section>
 
-        {/* 4 Sacred Steps Performed */}
-        <section className="space-y-6">
-          <div className="text-center max-w-2xl mx-auto">
-            <h2 className="text-2xl sm:text-3xl font-heading font-bold text-brown">
-              Ritual Ceremony Flow (Vidhi)
+          <section className="bg-white rounded-3xl p-6 sm:p-8 border border-beige shadow-sacred space-y-4">
+            <h2 className="text-xl font-heading font-bold text-maroon">
+              Required Samagri & Traditional Benefits
             </h2>
-            <p className="text-xs sm:text-sm text-brown/70 font-sans mt-1">
-              Every puja is conducted step-by-step according to canonical Sanatan scriptures.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 font-sans">
-            {[
-              {
-                step: '01',
-                title: 'Sankalpa & Kalash Sthapana',
-                desc: 'The devotee family takes the sacred vow (Sankalpa) citing Gotra, Nakshatra, and auspicious intentions.',
-              },
-              {
-                step: '02',
-                title: 'Shodashopachara Pujan',
-                desc: '16-step traditional worship of deities with flower garlands, sandalwood, deepak, dhoop, and naivedya.',
-              },
-              {
-                step: '03',
-                title: 'Sacred Hawan Agni Ahuti',
-                desc: 'Offerings of pure cow ghee, 51 medicinal herbs, and navadhanya into the holy fire invoking Agni Devata.',
-              },
-              {
-                step: '04',
-                title: 'Maha Aarti & Vedic Ashirwad',
-                desc: 'Concluding Mangal Aarti, sprinkling of consecrated Kalash holy water, and Pandit blessings for the family.',
-              },
-            ].map((s) => (
-              <div
-                key={s.step}
-                className="bg-white p-6 rounded-2xl border border-beige shadow-sm hover:border-gold/60 transition"
-              >
-                <span className="text-xs font-bold text-gold-600 font-mono">Step {s.step}</span>
-                <h3 className="font-heading font-bold text-base text-maroon mt-1">{s.title}</h3>
-                <p className="text-xs text-brown/70 mt-2 leading-relaxed">{s.desc}</p>
+            {Array.isArray(puja.benefits) && puja.benefits.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-brown">Traditional Benefits:</p>
+                <ul className="space-y-1.5 text-xs text-brown/85 list-disc list-inside">
+                  {puja.benefits.map((b: string, i: number) => (
+                    <li key={i}>{b}</li>
+                  ))}
+                </ul>
               </div>
-            ))}
-          </div>
-        </section>
+            )}
 
-        {/* Samagri Included Option */}
-        <section className="bg-beige/30 rounded-3xl p-8 border border-beige flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-maroon text-ivory flex items-center justify-center shrink-0">
-              <Gift className="w-6 h-6 text-gold-300" />
+            {Array.isArray(puja.requiredSamagri) && puja.requiredSamagri.length > 0 && (
+              <div className="pt-3 border-t border-beige space-y-2">
+                <p className="text-xs font-bold text-brown">Required Samagri Checklist:</p>
+                <div className="flex flex-wrap gap-2">
+                  {puja.requiredSamagri.map((item: string, i: number) => (
+                    <span
+                      key={i}
+                      className="px-3 py-1 rounded-xl bg-ivory border border-beige text-xs text-brown"
+                    >
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Configured Puja Kits */}
+        {kits.length > 0 && (
+          <section className="bg-white rounded-3xl p-6 sm:p-8 border border-beige shadow-sacred space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-xl font-heading font-bold text-maroon flex items-center gap-2">
+                  <Package className="w-5 h-5 text-gold-700" />
+                  <span>Available Puja Kit Options</span>
+                </h2>
+                <p className="text-xs text-brown/70 mt-1">
+                  Only kit options configured and approved for {puja.title} are shown below.
+                </p>
+              </div>
+              <Link
+                href={bookingUrl}
+                className="px-5 py-2.5 rounded-xl bg-maroon text-ivory text-xs font-bold hover:bg-maroon-800 transition inline-flex items-center gap-1.5"
+              >
+                <span>Proceed with Selected Kit</span>
+                <ArrowRight className="w-4 h-4 text-gold-300" />
+              </Link>
             </div>
-            <div>
-              <h3 className="font-heading font-bold text-lg text-brown">
-                Hassle-Free 100% Pure Samagri Kit
-              </h3>
-              <p className="text-xs sm:text-sm text-brown/75 font-sans mt-1 max-w-xl">
-                Don&apos;t worry about arranging ingredients! Our Pandit can bring a complete box of temple-grade pure Cow Ghee, Navadhanya, Gangajal, Dhoop, Kumkum, Supari, and fresh flowers.
-              </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {kits.map((kit) => {
+                const isSelected = selectedKitId === kit.id;
+                const items = Array.isArray(kit.includedItems) ? kit.includedItems : [];
+                return (
+                  <button
+                    key={kit.id}
+                    type="button"
+                    disabled={!kit.isAvailable}
+                    onClick={() => setSelectedKitId(kit.id)}
+                    className={`text-left p-5 rounded-2xl border-2 transition cursor-pointer flex flex-col justify-between ${
+                      isSelected
+                        ? 'border-maroon bg-ivory shadow-sacred'
+                        : 'border-beige bg-white hover:border-gold'
+                    } ${!kit.isAvailable ? 'opacity-60 cursor-not-allowed' : ''}`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-sm text-maroon">{kit.name}</span>
+                        <span className="font-bold text-sm text-emerald-700">
+                          {Number(kit.price) === 0
+                            ? '₹0'
+                            : `+₹${Number(kit.price).toLocaleString('en-IN')}`}
+                        </span>
+                      </div>
+                      <p className="text-xs text-brown/75">{kit.description}</p>
+                      {items.length > 0 && (
+                        <ul className="pt-2 border-t border-beige/60 space-y-1 text-[11px] text-brown/80">
+                          {items.map((it: any, idx: number) => (
+                            <li key={idx}>
+                              • {it.name || it} {it.quantity ? `(${it.quantity})` : ''}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    <div className="pt-3 mt-3 border-t border-beige/60 flex items-center justify-between text-[11px]">
+                      <span className={kit.isAvailable ? 'text-emerald-700 font-bold' : 'text-rose-700 font-bold'}>
+                        {kit.isAvailable ? 'Available' : 'Unavailable'}
+                      </span>
+                      <span className="text-brown/60">{items.length} item(s)</span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-          </div>
+          </section>
+        )}
 
-          <div className="flex items-center gap-3 shrink-0">
-            <span className="text-xs font-semibold text-maroon font-sans">Option available during booking</span>
-            <Link
-              href={`/booking?puja=${puja.slug}&samagri=true`}
-              className="px-6 py-3 bg-maroon hover:bg-maroon-800 text-ivory font-semibold text-xs rounded-xl shadow-sm transition"
-            >
-              Book with Samagri Kit
-            </Link>
-          </div>
-        </section>
-
-        {/* Available Verified Pandits for this Puja */}
-        <section className="space-y-6">
+        {/* Eligible Verified Pandits Preview */}
+        <section className="bg-white rounded-3xl p-6 sm:p-8 border border-beige shadow-sacred space-y-5">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-2xl sm:text-3xl font-heading font-bold text-brown">
-                Available Verified Pandits
+              <h2 className="text-xl font-heading font-bold text-maroon">
+                Eligible Verified Pandits ({eligiblePandits.length})
               </h2>
-              <p className="text-xs sm:text-sm text-brown/70 font-sans mt-1">
-                Gurukul-accredited scholars ready to conduct this ceremony in your city.
+              <p className="text-xs text-brown/70 mt-1">
+                Verified, active scholars qualified to perform {puja.title}
               </p>
             </div>
-            <Link href="/pandits" className="text-xs font-semibold text-maroon hover:underline">
-              View All Pandits →
+            <Link
+              href={bookingUrl}
+              className="text-xs font-bold text-maroon hover:underline flex items-center gap-1"
+            >
+              <span>Check Availability & Book</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 font-sans">
-            {displayPandits.map((p) => (
-              <div
-                key={p.id}
-                className="bg-white rounded-2xl p-6 border border-beige hover:border-gold/60 shadow-sm flex items-center justify-between gap-4"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="relative w-16 h-16 rounded-2xl overflow-hidden border border-gold shrink-0 bg-beige/30">
-                    <Image
-                      src={p.avatarUrl}
-                      alt={p.name}
-                      fill
-                      sizes="64px"
-                      className="object-cover object-top"
-                    />
-                  </div>
-                  <div>
-                    <h3 className="font-heading font-bold text-base text-maroon">{p.name}</h3>
-                    <p className="text-xs font-devanagari text-gold-700 font-bold">{p.devanagariName}</p>
-                    <p className="text-xs text-brown/70 mt-1">{p.city} • {p.experienceYears}+ Yrs Exp</p>
-                    <div className="flex items-center gap-1 mt-1 text-xs text-gold-600 font-bold">
-                      <Star className="w-3 h-3 fill-gold-500 text-gold-500" />
-                      <span>{p.rating} ({p.reviewCount} reviews)</span>
-                    </div>
-                  </div>
-                </div>
-
-                <Link
-                  href={`/booking?puja=${puja.slug}&panditId=${p.id}`}
-                  className="px-4 py-2 bg-maroon hover:bg-maroon-800 text-ivory text-xs font-semibold rounded-xl shadow-sm shrink-0 transition"
+          {eligiblePandits.length === 0 ? (
+            <p className="text-xs text-brown/70">
+              Select your preferred city and date in the booking flow to match verified Pandits.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {eligiblePandits.map((pandit) => (
+                <div
+                  key={pandit.id}
+                  className="p-4 rounded-2xl border border-beige bg-ivory/60 space-y-2 text-xs"
                 >
-                  Select Pandit
-                </Link>
-              </div>
-            ))}
-          </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="font-bold text-sm text-maroon">{pandit.fullName}</p>
+                      <p className="text-[11px] text-brown/70">
+                        {pandit.city}, {pandit.state} • {pandit.experienceYears} yrs exp
+                      </p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                      VERIFIED
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 text-[11px]">
+                    <span className="flex items-center gap-1 font-semibold text-amber-700">
+                      <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+                      {Number(pandit.averageRating || 0).toFixed(1)} ({pandit.totalReviews || 0} reviews)
+                    </span>
+                    <span className="text-brown/70">
+                      Languages: {(pandit.languages || []).join(', ')}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-brown/75">
+                    Service Areas: {(pandit.serviceAreas || [pandit.city]).join(', ')}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       </main>
 
       <Footer />
     </div>
+  );
+}
+
+export default function PujaDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-ivory text-maroon">
+          <Loader2 className="w-6 h-6 animate-spin" />
+        </div>
+      }
+    >
+      <PujaDetailContent />
+    </Suspense>
   );
 }

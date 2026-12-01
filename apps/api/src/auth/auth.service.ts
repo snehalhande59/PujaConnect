@@ -386,13 +386,32 @@ export class AuthService {
   }
 
   /**
-   * Fetch current authenticated user's profile
+   * Split full name string cleanly into firstName and lastName
+   */
+  private splitFullName(rawFullName?: string): { firstName: string; lastName: string } | null {
+    const cleaned = (rawFullName || '').trim();
+    if (!cleaned || cleaned.toLowerCase() === 'devotee' || cleaned.toLowerCase() === 'sacred devotee') {
+      return null;
+    }
+    const parts = cleaned.split(/\s+/);
+    return {
+      firstName: parts[0],
+      lastName: parts.slice(1).join(' '),
+    };
+  }
+
+  /**
+   * Fetch current authenticated user's profile with resolved top-level name fields
    */
   async getMe(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       include: {
-        customerProfile: true,
+        customerProfile: {
+          include: {
+            addresses: { orderBy: { isDefault: 'desc' }, take: 1 },
+          },
+        },
         panditProfile: true,
       },
     });
@@ -402,7 +421,57 @@ export class AuthService {
     }
 
     const { passwordHash, ...safeUser } = user;
-    return safeUser;
+
+    let firstName = '';
+    let lastName = '';
+    let city: string | null = null;
+    let state: string | null = null;
+    let hasCompletedProfile = false;
+
+    if (user.role === Role.CUSTOMER && user.customerProfile) {
+      let cpFirst = (user.customerProfile.firstName || '').trim();
+      let cpLast = (user.customerProfile.lastName || '').trim();
+      const addrFullName = user.customerProfile.addresses?.[0]?.fullName?.trim();
+
+      if ((!cpFirst || cpFirst.toLowerCase() === 'devotee') && addrFullName) {
+        const parsed = this.splitFullName(addrFullName);
+        if (parsed) {
+          cpFirst = parsed.firstName;
+          cpLast = parsed.lastName;
+          await this.prisma.customerProfile.update({
+            where: { id: user.customerProfile.id },
+            data: { firstName: cpFirst, lastName: cpLast },
+          });
+        }
+      }
+
+      firstName = cpFirst;
+      lastName = cpLast;
+      city = user.customerProfile.city || user.customerProfile.addresses?.[0]?.city || null;
+      state = user.customerProfile.state || user.customerProfile.addresses?.[0]?.state || null;
+      hasCompletedProfile = Boolean(
+        firstName && firstName.toLowerCase() !== 'devotee' && city,
+      );
+    } else if (user.role === Role.PANDIT && user.panditProfile) {
+      const parsed = this.splitFullName(user.panditProfile.fullName);
+      firstName = parsed?.firstName || 'Pt.';
+      lastName = parsed?.lastName || '';
+      city = user.panditProfile.city || null;
+      state = user.panditProfile.state || null;
+      hasCompletedProfile = true;
+    } else if (user.role === Role.ADMIN) {
+      firstName = 'Admin';
+      hasCompletedProfile = true;
+    }
+
+    return {
+      ...safeUser,
+      firstName,
+      lastName,
+      city,
+      state,
+      hasCompletedProfile,
+    };
   }
 
   /**
@@ -783,16 +852,25 @@ export class AuthService {
 
     // Case 3: Existing Customer Account
     if (user && user.role === Role.CUSTOMER) {
-      // Ensure customer profile exists if missing on existing devotee
+      const incomingName = this.splitFullName(dto.fullName);
       if (!user.customerProfile) {
-        const names = (dto.fullName || 'Sacred Devotee').trim().split(/\s+/);
-        const firstName = names[0] || 'Devotee';
-        const lastName = names.slice(1).join(' ') || '';
         user.customerProfile = await this.prisma.customerProfile.create({
           data: {
             userId: user.id,
-            firstName,
-            lastName,
+            firstName: incomingName?.firstName || 'Devotee',
+            lastName: incomingName?.lastName || '',
+          },
+        });
+      } else if (
+        incomingName &&
+        (!user.customerProfile.firstName ||
+          user.customerProfile.firstName.trim().toLowerCase() === 'devotee')
+      ) {
+        user.customerProfile = await this.prisma.customerProfile.update({
+          where: { id: user.customerProfile.id },
+          data: {
+            firstName: incomingName.firstName,
+            lastName: incomingName.lastName,
           },
         });
       }
@@ -803,7 +881,12 @@ export class AuthService {
       });
 
       // Track verified login session & notify Admin portal in real-time
-      await this.recordLoginSessionAndNotifyAdmins(user, normalizedIdentifier, 'EMAIL_OTP', false);
+      await this.recordLoginSessionAndNotifyAdmins(
+        user,
+        normalizedIdentifier,
+        isEmail ? 'EMAIL_OTP' : 'MOBILE_OTP',
+        false,
+      );
 
       const token = this.jwtService.sign({
         sub: user.id,
@@ -837,12 +920,13 @@ export class AuthService {
       };
     }
 
-    // Case 4: New User (First time login via mobile number -> create Customer account)
+    // Case 4: New User (First time login via OTP -> create Customer account)
     const phoneDigits = normalizedIdentifier.replace(/[^0-9]/g, '');
     const defaultEmail = isEmail
       ? normalizedIdentifier
       : `devotee.${phoneDigits}@devsutra.in`;
 
+    const parsedNewName = this.splitFullName(dto.fullName);
     const unguessablePassword = crypto.randomBytes(32).toString('hex');
     const passwordHash = await bcrypt.hash(unguessablePassword, 12);
 
@@ -854,8 +938,8 @@ export class AuthService {
         role: Role.CUSTOMER,
         customerProfile: {
           create: {
-            firstName: 'Devotee',
-            lastName: '',
+            firstName: parsedNewName?.firstName || 'Devotee',
+            lastName: parsedNewName?.lastName || '',
           },
         },
       },
@@ -867,6 +951,13 @@ export class AuthService {
 
     this.logger.log(
       `Created new Devotee via ${isEmail ? 'Email' : 'Mobile'} OTP: ${user.phoneNumber || user.email} (ID: ${user.id})`,
+    );
+
+    await this.recordLoginSessionAndNotifyAdmins(
+      user,
+      normalizedIdentifier,
+      isEmail ? 'EMAIL_OTP' : 'MOBILE_OTP',
+      true,
     );
 
     const token = this.jwtService.sign({
@@ -886,8 +977,8 @@ export class AuthService {
         id: user.id,
         email: user.email,
         role: Role.CUSTOMER,
-        firstName: 'Devotee',
-        lastName: '',
+        firstName: user.customerProfile?.firstName || 'Devotee',
+        lastName: user.customerProfile?.lastName || '',
         phoneNumber: user.phoneNumber,
         city: null,
         hasCompletedProfile: false,
@@ -1013,15 +1104,25 @@ export class AuthService {
 
     // Case 3: Existing Customer Account
     if (user && user.role === Role.CUSTOMER) {
+      const incomingName = this.splitFullName(dto.fullName);
       if (!user.customerProfile) {
-        const names = (dto.fullName || 'Sacred Devotee').trim().split(/\s+/);
-        const firstName = names[0] || 'Devotee';
-        const lastName = names.slice(1).join(' ') || '';
         user.customerProfile = await this.prisma.customerProfile.create({
           data: {
             userId: user.id,
-            firstName,
-            lastName,
+            firstName: incomingName?.firstName || 'Devotee',
+            lastName: incomingName?.lastName || '',
+          },
+        });
+      } else if (
+        incomingName &&
+        (!user.customerProfile.firstName ||
+          user.customerProfile.firstName.trim().toLowerCase() === 'devotee')
+      ) {
+        user.customerProfile = await this.prisma.customerProfile.update({
+          where: { id: user.customerProfile.id },
+          data: {
+            firstName: incomingName.firstName,
+            lastName: incomingName.lastName,
           },
         });
       }
@@ -1069,6 +1170,7 @@ export class AuthService {
     // Case 4: New User -> Register Customer Account
     const phoneDigits = expectedPhone.replace(/[^0-9]/g, '');
     const defaultEmail = `devotee.${phoneDigits}@devsutra.in`;
+    const parsedNewName = this.splitFullName(dto.fullName);
 
     const unguessablePassword = crypto.randomBytes(32).toString('hex');
     const passwordHash = await bcrypt.hash(unguessablePassword, 12);
@@ -1082,8 +1184,8 @@ export class AuthService {
           role: Role.CUSTOMER,
           customerProfile: {
             create: {
-              firstName: 'Devotee',
-              lastName: '',
+              firstName: parsedNewName?.firstName || 'Devotee',
+              lastName: parsedNewName?.lastName || '',
             },
           },
         },
@@ -1215,8 +1317,8 @@ export class AuthService {
         id: user.id,
         email: user.email,
         role: Role.CUSTOMER,
-        firstName: 'Devotee',
-        lastName: '',
+        firstName: user.customerProfile?.firstName || 'Devotee',
+        lastName: user.customerProfile?.lastName || '',
         phoneNumber: user.phoneNumber,
         city: null,
         hasCompletedProfile: false,

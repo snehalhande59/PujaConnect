@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { api } from '../../api/client';
 import { Puja, PanditProfile, Booking } from '../../types';
 import {
@@ -35,6 +36,7 @@ import { DailyHoroscopeModal } from '../../components/common/DailyHoroscopeModal
 import { YearlyHoroscopeModal } from '../../components/common/YearlyHoroscopeModal';
 import { ReviewRatingModal } from '../../components/common/ReviewRatingModal';
 import { DevSutraLogo } from '../../components/common/DevSutraLogo';
+import { MyHoroscopeCard } from '../../components/horoscope/MyHoroscopeCard';
 import { formatStandardDate, formatStandardTime } from '../../utils/dateUtils';
 import { MASTER_CATEGORIES, MASTER_PUJAS } from '../../data/pujaCatalogData';
 
@@ -42,6 +44,7 @@ const { width } = Dimensions.get('window');
 
 interface CustomerHomeScreenProps {
   onNavigatePujaDetail: (puja: Puja) => void;
+  onNavigateRecommendedPuja?: (puja: Puja, recommendationLogId?: string) => void;
   onNavigatePanditDetail: (pandit: PanditProfile) => void;
   onNavigateFindPandits?: () => void;
   onNavigateCategory: (categoryName: string) => void;
@@ -58,6 +61,7 @@ interface CustomerHomeScreenProps {
 
 export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
   onNavigatePujaDetail,
+  onNavigateRecommendedPuja,
   onNavigatePanditDetail,
   onNavigateFindPandits,
   onNavigateCategory,
@@ -73,6 +77,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
 }) => {
   const { user } = useAuth();
   const { itemCount } = useCart();
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const headerPaddingTop = Platform.OS === 'android'
     ? (StatusBar.currentHeight || 28) + 8
@@ -252,7 +257,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
       <View style={[styles.topAuspiciousRibbon, { paddingTop: Math.max(headerPaddingTop - 28, 4) }]}>
         <Ionicons name="sparkles" size={11} color="#FFE26B" style={{ marginRight: 4 }} />
         <Text style={styles.topAuspiciousRibbonText} numberOfLines={1}>
-          Vedic Tradition • 100% Verified Gurukul Pandits • Pure Samagri
+          {t('home_ribbon')}
         </Text>
       </View>
 
@@ -312,8 +317,21 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
           onPress={onNavigateFindPandits || onNavigateExplore}
         >
           <Ionicons name="search" size={18} color="#8C7A70" style={{ marginRight: 8 }} />
-          <Text style={styles.searchPlaceholder}>Search Puja / पूजेचा शोध घ्या...</Text>
+          <Text style={styles.searchPlaceholder}>{t('home_search_placeholder')}</Text>
         </TouchableOpacity>
+
+        {/* ============================================================= */}
+        {/* MAIN VISUAL FOCUS: PERSONALIZED MY HOROSCOPE & POOJA REMEDY */}
+        {/* ============================================================= */}
+        <MyHoroscopeCard
+          onSelectRecommendedPuja={(p, recId) => {
+            if (onNavigateRecommendedPuja) {
+              onNavigateRecommendedPuja(p, recId);
+            } else {
+              onNavigatePujaDetail(p);
+            }
+          }}
+        />
 
         {/* Authentic Indian Vedic Ritual Hero Banner */}
         <View style={styles.heroBannerContainer}>
@@ -328,15 +346,13 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
             <View style={styles.heroContentBlock}>
               <View style={styles.heroPill}>
                 <Ionicons name="sparkles" size={12} color="#FFE26B" />
-                <Text style={styles.heroPillText}>वैदिक संकल्प व अनुष्ठान</Text>
+                <Text style={styles.heroPillText}>{t('home_hero_pill')}</Text>
               </View>
 
-              <Text style={styles.heroTitleMain}>घर बसल्या अनुभवा</Text>
-              <Text style={styles.heroTitleSub}>पवित्र पूजा व शांती विधी</Text>
+              <Text style={styles.heroTitleMain}>{t('home_hero_title')}</Text>
+              <Text style={styles.heroTitleSub}>{t('home_hero_sub')}</Text>
 
-              <Text style={styles.heroFeaturePoints}>
-                • गुरुकुल प्रमाणित पुरोहित  • १००% शुद्ध पूजा सामग्री
-              </Text>
+              <Text style={styles.heroFeaturePoints}>{t('home_hero_points')}</Text>
 
               {/* Action Buttons Row matching website */}
               <View style={styles.heroActionBtnsRow}>
@@ -346,7 +362,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                   onPress={onNavigateExplore}
                 >
                   <Ionicons name="calendar-outline" size={14} color={colors.primary} style={{ marginRight: 4 }} />
-                  <Text style={styles.heroCtaBtnText}>Book Puja</Text>
+                  <Text style={styles.heroCtaBtnText}>{t('home_book_puja')}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -355,7 +371,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                   onPress={() => onNavigateCategory('Regular Puja')}
                 >
                   <Ionicons name="flame-outline" size={14} color="#FFF8EC" style={{ marginRight: 4 }} />
-                  <Text style={styles.heroExploreBtnText}>Explore Services</Text>
+                  <Text style={styles.heroExploreBtnText}>{t('home_explore_services')}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -369,10 +385,10 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
           <View style={styles.mainServicesHeader}>
             <View style={styles.mainServicesBadge}>
               <Ionicons name="sparkles" size={13} color="#B45309" />
-              <Text style={styles.mainServicesBadgeText}>DevSutra Core Services</Text>
+              <Text style={styles.mainServicesBadgeText}>{t('home_core_badge')}</Text>
             </View>
-            <Text style={styles.mainServicesTitle}>मुख्य वैदिक सेवा दालन</Text>
-            <Text style={styles.mainServicesSub}>Five Essential Portals for your Vedic Rituals & Astrology</Text>
+            <Text style={styles.mainServicesTitle}>{t('home_core_title')}</Text>
+            <Text style={styles.mainServicesSub}>{t('home_core_sub')}</Text>
           </View>
 
           {/* Top Row: 1. Kundali & 2. Horoscope */}
@@ -387,15 +403,14 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                 <Ionicons name="compass" size={24} color="#D97706" />
               </View>
               <View style={styles.mainServiceCardTag}>
-                <Text style={[styles.mainServiceCardTagText, { color: '#B45309' }]}>Lagna & Dasha</Text>
+                <Text style={[styles.mainServiceCardTagText, { color: '#B45309' }]}>{t('svc_kundali_tag')}</Text>
               </View>
-              <Text style={styles.mainServiceName}>1. Kundali</Text>
-              <Text style={styles.mainServiceMarathi}>जन्म कुंडली</Text>
+              <Text style={styles.mainServiceName}>{t('svc_kundali_name')}</Text>
               <Text style={styles.mainServiceDesc} numberOfLines={2}>
-                Birth chart, Nakshatra, Guna Milan & planetary doshas
+                {t('svc_kundali_desc')}
               </Text>
               <View style={styles.mainServiceActionRow}>
-                <Text style={[styles.mainServiceActionText, { color: '#D97706' }]}>Open Kundali</Text>
+                <Text style={[styles.mainServiceActionText, { color: '#D97706' }]}>{t('svc_kundali_cta')}</Text>
                 <Ionicons name="arrow-forward" size={14} color="#D97706" />
               </View>
             </TouchableOpacity>
@@ -410,15 +425,14 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                 <Ionicons name="sunny" size={24} color="#EA580C" />
               </View>
               <View style={styles.mainServiceCardTag}>
-                <Text style={[styles.mainServiceCardTagText, { color: '#C2410C' }]}>Today's Transit</Text>
+                <Text style={[styles.mainServiceCardTagText, { color: '#C2410C' }]}>{t('svc_horoscope_tag')}</Text>
               </View>
-              <Text style={styles.mainServiceName}>2. Horoscope</Text>
-              <Text style={styles.mainServiceMarathi}>दैनिक राशीभविष्य</Text>
+              <Text style={styles.mainServiceName}>{t('svc_horoscope_name')}</Text>
               <Text style={styles.mainServiceDesc} numberOfLines={2}>
-                Daily predictions, Shubh Muhurat, lucky color & numbers
+                {t('svc_horoscope_desc')}
               </Text>
               <View style={styles.mainServiceActionRow}>
-                <Text style={[styles.mainServiceActionText, { color: '#EA580C' }]}>View Today</Text>
+                <Text style={[styles.mainServiceActionText, { color: '#EA580C' }]}>{t('svc_horoscope_cta')}</Text>
                 <Ionicons name="arrow-forward" size={14} color="#EA580C" />
               </View>
             </TouchableOpacity>
@@ -436,15 +450,14 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                 <Ionicons name="planet" size={24} color="#C2410C" />
               </View>
               <View style={styles.mainServiceCardTag}>
-                <Text style={[styles.mainServiceCardTagText, { color: '#9A3412' }]}>2026 - 2027</Text>
+                <Text style={[styles.mainServiceCardTagText, { color: '#9A3412' }]}>{t('svc_yearly_tag')}</Text>
               </View>
-              <Text style={styles.mainServiceName}>3. Yearly Horoscope</Text>
-              <Text style={styles.mainServiceMarathi}>वार्षिक भविष्य</Text>
+              <Text style={styles.mainServiceName}>{t('svc_yearly_name')}</Text>
               <Text style={styles.mainServiceDesc} numberOfLines={2}>
-                Annual forecasts, transits & quarterly planetary guide
+                {t('svc_yearly_desc')}
               </Text>
               <View style={styles.mainServiceActionRow}>
-                <Text style={[styles.mainServiceActionText, { color: '#C2410C' }]}>Explore Year</Text>
+                <Text style={[styles.mainServiceActionText, { color: '#C2410C' }]}>{t('svc_yearly_cta')}</Text>
                 <Ionicons name="arrow-forward" size={14} color="#C2410C" />
               </View>
             </TouchableOpacity>
@@ -459,15 +472,14 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                 <Ionicons name="flame" size={24} color="#DC2626" />
               </View>
               <View style={styles.mainServiceCardTag}>
-                <Text style={[styles.mainServiceCardTagText, { color: '#B91C1C' }]}>Instant Booking</Text>
+                <Text style={[styles.mainServiceCardTagText, { color: '#B91C1C' }]}>{t('svc_demand_tag')}</Text>
               </View>
-              <Text style={styles.mainServiceName}>4. Pooja On Demand</Text>
-              <Text style={styles.mainServiceMarathi}>पूजा ऑन डिमांड</Text>
+              <Text style={styles.mainServiceName}>{t('svc_demand_name')}</Text>
               <Text style={styles.mainServiceDesc} numberOfLines={2}>
-                Select sacred ritual & book verified pandit immediately
+                {t('svc_demand_desc')}
               </Text>
               <View style={styles.mainServiceActionRow}>
-                <Text style={[styles.mainServiceActionText, { color: '#DC2626' }]}>Book Pooja</Text>
+                <Text style={[styles.mainServiceActionText, { color: '#DC2626' }]}>{t('svc_demand_cta')}</Text>
                 <Ionicons name="arrow-forward" size={14} color="#DC2626" />
               </View>
             </TouchableOpacity>
@@ -491,17 +503,14 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
               </View>
               <View style={{ flex: 1 }}>
                 <View style={styles.bookPanditBadge}>
-                  <Text style={styles.bookPanditBadgeText}>✦ Gurukul Certified Priests</Text>
+                  <Text style={styles.bookPanditBadgeText}>✦ {t('svc_pandit_tag')}</Text>
                 </View>
-                <Text style={styles.bookPanditTitle}>5. Book Pandit</Text>
-                <Text style={styles.bookPanditMarathi}>प्रमाणित पुरोहित शोध व थेट बुकिंग</Text>
-                <Text style={styles.bookPanditDesc}>
-                  Discover experienced Gurukul Shastri, Rigvedic & Yajurvedic Pandits in {selectedCity}
-                </Text>
+                <Text style={styles.bookPanditTitle}>{t('svc_pandit_name')}</Text>
+                <Text style={styles.bookPanditDesc}>{t('svc_pandit_sub')}</Text>
               </View>
             </View>
             <View style={styles.bookPanditBtn}>
-              <Text style={styles.bookPanditBtnText}>Find Pandits</Text>
+              <Text style={styles.bookPanditBtnText}>{t('svc_pandit_cta')}</Text>
               <Ionicons name="chevron-forward" size={16} color="#FFFFFF" />
             </View>
           </TouchableOpacity>
@@ -517,11 +526,11 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                 <Ionicons name="flame" size={12} color="#DC2626" />
                 <Text style={styles.poojaSectionBadgeText}>Pooja On Demand • 51 Services</Text>
               </View>
-              <Text style={styles.poojaSectionTitle}>Puja Services & Charges (पूजा व शास्त्रोक्त शुल्क)</Text>
-              <Text style={styles.poojaSectionSubtitle}>शास्रसंमत वैदिक पूजा, प्रमाणित पुरोहित व १००% शुद्ध सामग्री</Text>
+              <Text style={styles.poojaSectionTitle}>{t('catalog_title')}</Text>
+              <Text style={styles.poojaSectionSubtitle}>{t('home_core_sub')}</Text>
             </View>
             <TouchableOpacity onPress={() => onNavigateCategory(homeActivePujaCategory)}>
-              <Text style={styles.poojaViewAllText}>सर्व पहा &gt;</Text>
+              <Text style={styles.poojaViewAllText}>{t('home_cats_see_all')} &gt;</Text>
             </TouchableOpacity>
           </View>
 
@@ -589,7 +598,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                     activeOpacity={0.85}
                     onPress={() => onNavigatePujaDetail(item)}
                   >
-                    <Text style={styles.poojaBookBtnText}>Book Now</Text>
+                    <Text style={styles.poojaBookBtnText}>{t('common_book_now')}</Text>
                     <Ionicons name="arrow-forward" size={12} color="#FFFFFF" />
                   </TouchableOpacity>
                 </View>
@@ -700,7 +709,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
               onPress={onNavigateFindPandits || onNavigateExplore}
             >
               <Ionicons name="search" size={15} color="#FFFFFF" />
-              <Text style={styles.findPanditsBtnText}>Find Pandits</Text>
+              <Text style={styles.findPanditsBtnText}>{t('svc_pandit_cta')}</Text>
             </TouchableOpacity>
 
             {/* Action 2: Book in 30 Min */}
@@ -1174,11 +1183,11 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
         {/* Verified Vedic Pandits in Your City */}
         <View style={[styles.sectionHeaderRow, { marginTop: 20 }]}>
           <View>
-            <Text style={styles.sectionHeaderTitle}>Verified Vedic Pandits</Text>
-            <Text style={styles.sectionHeaderSubtitle}>Available Purohits in {selectedCity}</Text>
+            <Text style={styles.sectionHeaderTitle}>{t('home_pandits_title')}</Text>
+            <Text style={styles.sectionHeaderSubtitle}>{selectedCity}</Text>
           </View>
           <TouchableOpacity onPress={onNavigateFindPandits || onNavigateExplore}>
-            <Text style={styles.viewAllText}>View All Pandits</Text>
+            <Text style={styles.viewAllText}>{t('home_pandits_view_all')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -1243,13 +1252,11 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
           onPress={onNavigateStore}
         >
           <View style={styles.storeCtaContent}>
-            <Text style={styles.storeCtaTag}>🚩 १००% शुद्ध व संकल्पित वैदिक साहित्य</Text>
-            <Text style={styles.storeCtaTitle}>संपूर्ण पूजा किट्स व पूजा ताट</Text>
-            <Text style={styles.storeCtaDesc}>
-              नारळ, ताजी फुले, पितळी दिवा, शुद्ध पूजा तेल, वाती, हळद-कुंकू, कापूर, अगरबत्ती सहित संपूर्ण पूजा ताट उपलब्ध.
-            </Text>
+            <Text style={styles.storeCtaTag}>🚩 {t('profile_guarantee_sub')}</Text>
+            <Text style={styles.storeCtaTitle}>{t('home_store_title')}</Text>
+            <Text style={styles.storeCtaDesc}>{t('home_hero_points')}</Text>
             <View style={styles.storeCtaBtn}>
-              <Text style={styles.storeCtaBtnText}>पूजेचे ताट निवडा व बुक करा</Text>
+              <Text style={styles.storeCtaBtnText}>{t('common_book_now')}</Text>
               <Ionicons name="arrow-forward" size={12} color="#FFFFFF" />
             </View>
           </View>
@@ -1264,8 +1271,8 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
         <View style={styles.reviewsSection}>
           <View style={styles.reviewsHeaderRow}>
             <View>
-              <Text style={styles.reviewsTitle}>भक्तांचे अनुभव व रेटिंग्ज</Text>
-              <Text style={styles.reviewsSubtitle}>Verified Customer Reviews & Feedback</Text>
+              <Text style={styles.reviewsTitle}>{t('home_testimonials_title')}</Text>
+              <Text style={styles.reviewsSubtitle}>{t('profile_guarantee_sub')}</Text>
             </View>
             <View style={styles.ratingBadgePill}>
               <Ionicons name="star" size={13} color="#FFFFFF" />

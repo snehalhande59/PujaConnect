@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,11 +8,16 @@ import {
   Alert,
   Platform,
   StatusBar,
+  Modal,
+  TextInput,
+  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { api } from '../../api/client';
 
 interface CustomerProfileScreenProps {
   onBack?: () => void;
@@ -29,19 +34,63 @@ export const CustomerProfileScreen: React.FC<CustomerProfileScreenProps> = ({
   onSelectLanguage,
   onSwitchToPandit,
 }) => {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshProfile } = useAuth();
+  const { t, nativeLanguageName } = useLanguage();
   const insets = useSafeAreaInsets();
   const headerPaddingTop = Platform.OS === 'android'
     ? (StatusBar.currentHeight || 28) + 8
     : Math.max(insets.top, 20) + 6;
 
   const [loggingOut, setLoggingOut] = useState(false);
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [firstName, setFirstName] = useState(user?.firstName || '');
+  const [lastName, setLastName] = useState(user?.lastName || '');
+  const [city, setCity] = useState((user as any)?.city || (user as any)?.customerProfile?.city || 'Pune');
+  const [stateName, setStateName] = useState((user as any)?.state || (user as any)?.customerProfile?.state || 'Maharashtra');
+
+  useEffect(() => {
+    refreshProfile().catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const f = user?.firstName || (user as any)?.customerProfile?.firstName || '';
+    const l = user?.lastName || (user as any)?.customerProfile?.lastName || '';
+    const c = (user as any)?.city || (user as any)?.customerProfile?.city || 'Pune';
+    const s = (user as any)?.state || (user as any)?.customerProfile?.state || 'Maharashtra';
+    setFirstName(f.toLowerCase() === 'devotee' ? '' : f);
+    setLastName(l);
+    setCity(c);
+    setStateName(s);
+  }, [user]);
+
+  const handleSaveProfile = async () => {
+    if (!firstName.trim()) {
+      Alert.alert('Name Required', 'Please enter your first name.');
+      return;
+    }
+    try {
+      setSavingProfile(true);
+      await api.updateCustomerProfile({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        city: city.trim() || 'Pune',
+        state: stateName.trim() || 'Maharashtra',
+      });
+      await refreshProfile();
+      setEditModalVisible(false);
+    } catch (e: any) {
+      Alert.alert('Update Failed', e?.message || 'Could not update profile.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   const handleLogout = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out of your DevSutra account?', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('drawer_logout'), 'Are you sure you want to sign out of your DevSutra account?', [
+      { text: t('common_cancel'), style: 'cancel' },
       {
-        text: 'Sign Out',
+        text: t('drawer_logout'),
         style: 'destructive',
         onPress: async () => {
           setLoggingOut(true);
@@ -57,6 +106,13 @@ export const CustomerProfileScreen: React.FC<CustomerProfileScreenProps> = ({
     ]);
   };
 
+  const resolvedFullName = (() => {
+    const fn = (user?.firstName || (user as any)?.customerProfile?.firstName || '').trim();
+    const ln = (user?.lastName || (user as any)?.customerProfile?.lastName || '').trim();
+    const joined = `${fn} ${ln}`.trim();
+    return joined || 'Sacred Devotee';
+  })();
+
   return (
     <View style={styles.safe}>
       {/* Top Header */}
@@ -68,7 +124,7 @@ export const CustomerProfileScreen: React.FC<CustomerProfileScreenProps> = ({
         ) : (
           <View style={{ width: 36 }} />
         )}
-        <Text style={styles.topBarTitle}>My Profile</Text>
+        <Text style={styles.topBarTitle}>{t('profile_title')}</Text>
         <View style={{ width: 36 }} />
       </View>
 
@@ -79,9 +135,7 @@ export const CustomerProfileScreen: React.FC<CustomerProfileScreenProps> = ({
             <Ionicons name="person" size={36} color={colors.primary} />
           </View>
           <View style={styles.profileDetails}>
-            <Text style={styles.userName}>
-              {user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : 'Sacred Devotee'}
-            </Text>
+            <Text style={styles.userName}>{resolvedFullName}</Text>
             <Text style={styles.userEmail}>{user?.email || 'devotee@devsutra.com'}</Text>
             {user?.phoneNumber && (
               <Text style={styles.userPhone}>
@@ -89,24 +143,33 @@ export const CustomerProfileScreen: React.FC<CustomerProfileScreenProps> = ({
                 {user.phoneNumber}
               </Text>
             )}
-            <View style={styles.devoteeBadge}>
-              <Ionicons name="sparkles" size={12} color={colors.secondary} />
-              <Text style={styles.devoteeBadgeText}>Verified DevSutra Member</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+              <View style={[styles.devoteeBadge, { marginTop: 0 }]}>
+                <Ionicons name="sparkles" size={12} color={colors.secondary} />
+                <Text style={styles.devoteeBadgeText}>{t('profile_verified_member')}</Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setEditModalVisible(true)}
+                style={styles.editProfileChip}
+              >
+                <Ionicons name="create-outline" size={12} color={colors.primary} />
+                <Text style={styles.editProfileChipText}>{t('profile_edit_btn')}</Text>
+              </TouchableOpacity>
             </View>
           </View>
         </View>
 
         {/* Quick Menu Options */}
         <View style={styles.menuSection}>
-          <Text style={styles.sectionTitle}>Account & Addresses</Text>
+          <Text style={styles.sectionTitle}>{t('profile_account_section')}</Text>
 
           <TouchableOpacity style={styles.menuItem} onPress={onNavigateAddresses}>
             <View style={[styles.menuIconBg, { backgroundColor: colors.backgroundLight }]}>
               <Ionicons name="location-outline" size={20} color={colors.primary} />
             </View>
             <View style={styles.menuTextCol}>
-              <Text style={styles.menuItemTitle}>Saved Puja Venues & Addresses</Text>
-              <Text style={styles.menuItemSubtitle}>Manage home, office & ancestral addresses</Text>
+              <Text style={styles.menuItemTitle}>{t('profile_saved_venues')}</Text>
+              <Text style={styles.menuItemSubtitle}>{t('profile_saved_venues_sub')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.borderDark} />
           </TouchableOpacity>
@@ -116,8 +179,8 @@ export const CustomerProfileScreen: React.FC<CustomerProfileScreenProps> = ({
               <Ionicons name="bag-check-outline" size={20} color={colors.secondary} />
             </View>
             <View style={styles.menuTextCol}>
-              <Text style={styles.menuItemTitle}>Samagri Order History</Text>
-              <Text style={styles.menuItemSubtitle}>View status of delivered puja items & kits</Text>
+              <Text style={styles.menuItemTitle}>{t('profile_orders')}</Text>
+              <Text style={styles.menuItemSubtitle}>{t('profile_orders_sub')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.borderDark} />
           </TouchableOpacity>
@@ -125,15 +188,17 @@ export const CustomerProfileScreen: React.FC<CustomerProfileScreenProps> = ({
 
         {/* Preferences Section */}
         <View style={styles.menuSection}>
-          <Text style={styles.sectionTitle}>App Preferences</Text>
+          <Text style={styles.sectionTitle}>{t('profile_preferences_section')}</Text>
 
           <TouchableOpacity style={styles.menuItem} onPress={onSelectLanguage}>
             <View style={[styles.menuIconBg, { backgroundColor: colors.goldLight }]}>
               <Ionicons name="globe-outline" size={20} color={colors.goldDark} />
             </View>
             <View style={styles.menuTextCol}>
-              <Text style={styles.menuItemTitle}>App Language / भाषा</Text>
-              <Text style={styles.menuItemSubtitle}>English, हिन्दी, मराठी, etc.</Text>
+              <Text style={styles.menuItemTitle}>{t('profile_language_title')}</Text>
+              <Text style={styles.menuItemSubtitle}>
+                {t('profile_language_sub', { lang: nativeLanguageName })}
+              </Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.borderDark} />
           </TouchableOpacity>
@@ -143,8 +208,8 @@ export const CustomerProfileScreen: React.FC<CustomerProfileScreenProps> = ({
               <Ionicons name="school-outline" size={20} color={colors.secondary} />
             </View>
             <View style={styles.menuTextCol}>
-              <Text style={styles.menuItemTitle}>Are You a Vedic Pandit?</Text>
-              <Text style={styles.menuItemSubtitle}>Switch to Pandit Partner Portal</Text>
+              <Text style={styles.menuItemTitle}>{t('profile_pandit_title')}</Text>
+              <Text style={styles.menuItemSubtitle}>{t('profile_pandit_sub')}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.borderDark} />
           </TouchableOpacity>
@@ -152,15 +217,15 @@ export const CustomerProfileScreen: React.FC<CustomerProfileScreenProps> = ({
 
         {/* Support & Legal */}
         <View style={styles.menuSection}>
-          <Text style={styles.sectionTitle}>Support & Guarantees</Text>
+          <Text style={styles.sectionTitle}>{t('profile_support_section')}</Text>
 
           <View style={styles.menuItem}>
             <View style={[styles.menuIconBg, { backgroundColor: '#DCFCE7' }]}>
               <Ionicons name="shield-checkmark-outline" size={20} color="#166534" />
             </View>
             <View style={styles.menuTextCol}>
-              <Text style={styles.menuItemTitle}>DevSutra Authentic Vidhi Guarantee</Text>
-              <Text style={styles.menuItemSubtitle}>100% verified Purohits & pure havan samagri</Text>
+              <Text style={styles.menuItemTitle}>{t('profile_guarantee_title')}</Text>
+              <Text style={styles.menuItemSubtitle}>{t('profile_guarantee_sub')}</Text>
             </View>
           </View>
 
@@ -169,7 +234,7 @@ export const CustomerProfileScreen: React.FC<CustomerProfileScreenProps> = ({
               <Ionicons name="headset-outline" size={20} color={colors.primary} />
             </View>
             <View style={styles.menuTextCol}>
-              <Text style={styles.menuItemTitle}>Devotee Care Support</Text>
+              <Text style={styles.menuItemTitle}>{t('profile_care_title')}</Text>
               <Text style={styles.menuItemSubtitle}>support@devsutra.com • 9 AM - 9 PM</Text>
             </View>
           </View>
@@ -179,12 +244,75 @@ export const CustomerProfileScreen: React.FC<CustomerProfileScreenProps> = ({
         <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} disabled={loggingOut}>
           <Ionicons name="log-out-outline" size={20} color={colors.error} />
           <Text style={styles.logoutBtnText}>
-            {loggingOut ? 'Signing Out...' : 'Sign Out of DevSutra'}
+            {loggingOut ? t('profile_signing_out') : t('profile_sign_out')}
           </Text>
         </TouchableOpacity>
 
         <Text style={styles.versionText}>DevSutra App v1.0.0 (Vedic Edition)</Text>
       </ScrollView>
+
+      {/* Edit Name & City Modal */}
+      <Modal
+        visible={editModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>{t('profile_edit_modal_title')}</Text>
+              <TouchableOpacity onPress={() => setEditModalVisible(false)}>
+                <Ionicons name="close" size={22} color={colors.textPrimary} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.modalLabel}>{t('profile_first_name')}</Text>
+            <TextInput
+              style={styles.modalInput}
+              placeholder="e.g. Jay"
+              value={firstName}
+              onChangeText={setFirstName}
+            />
+
+            <Text style={styles.modalLabel}>{t('profile_last_name')}</Text>
+            <TextInput
+              style={styles.modalInput}
+              placeholder="e.g. Kulkarni"
+              value={lastName}
+              onChangeText={setLastName}
+            />
+
+            <Text style={styles.modalLabel}>{t('profile_city')}</Text>
+            <TextInput
+              style={styles.modalInput}
+              placeholder="e.g. Pune"
+              value={city}
+              onChangeText={setCity}
+            />
+
+            <Text style={styles.modalLabel}>{t('profile_state')}</Text>
+            <TextInput
+              style={styles.modalInput}
+              placeholder="e.g. Maharashtra"
+              value={stateName}
+              onChangeText={setStateName}
+            />
+
+            <TouchableOpacity
+              style={styles.modalSaveBtn}
+              onPress={handleSaveProfile}
+              disabled={savingProfile}
+            >
+              {savingProfile ? (
+                <ActivityIndicator size="small" color="#FFF" />
+              ) : (
+                <Text style={styles.modalSaveText}>{t('profile_save_btn')}</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -349,5 +477,74 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textSecondary,
     marginTop: 20,
+  },
+  editProfileChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFF4E0',
+    borderWidth: 1,
+    borderColor: '#E8CFA2',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  editProfileChipText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(20, 12, 6, 0.55)',
+    justifyContent: 'center',
+    padding: 18,
+  },
+  modalCard: {
+    backgroundColor: '#FFFDF8',
+    borderRadius: 18,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#E8CFA2',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  modalLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    marginBottom: 4,
+  },
+  modalInput: {
+    borderWidth: 1,
+    borderColor: '#E2D4BC',
+    borderRadius: 10,
+    backgroundColor: '#FFF',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 13.5,
+    color: colors.textPrimary,
+    marginBottom: 10,
+  },
+  modalSaveBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginTop: 6,
+  },
+  modalSaveText: {
+    color: '#FFF',
+    fontSize: 14,
+    fontWeight: '800',
   },
 });

@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Navbar from '@/components/navbar/Navbar';
 import Footer from '@/components/layout/Footer';
-import { getSavedUserProfile, clearClientSession, getClientToken, AuthUser } from '@/lib/auth';
+import MyHoroscopePortal from '@/components/horoscope/MyHoroscopePortal';
+import { getSavedUserProfile, clearClientSession, getClientToken, saveClientSession, AuthUser } from '@/lib/auth';
 import {
   Calendar,
   Package,
@@ -18,6 +19,10 @@ import {
   PlusCircle,
   Loader2,
   BookOpen,
+  Compass,
+  Sun,
+  Flame,
+  Users,
 } from 'lucide-react';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://pujaconnect-api-he9b.onrender.com/api/v1';
@@ -48,9 +53,30 @@ export default function CustomerDashboardPage() {
 
     setUser(profile);
 
-    // Fetch real devotee bookings from PostgreSQL
+    // Fetch real devotee bookings & latest resolved profile from PostgreSQL
     const token = getClientToken();
     if (token) {
+      fetch(`${API_BASE_URL}/auth/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json) => {
+          const me = json?.data || json;
+          if (me && me.id) {
+            const refreshed: AuthUser = {
+              id: me.id,
+              email: me.email || profile.email,
+              role: me.role || profile.role,
+              firstName: me.firstName || me.customerProfile?.firstName || profile.firstName,
+              lastName: me.lastName ?? me.customerProfile?.lastName ?? profile.lastName,
+              phoneNumber: me.phoneNumber || profile.phoneNumber,
+            };
+            setUser(refreshed);
+            saveClientSession(token, refreshed);
+          }
+        })
+        .catch(() => {});
+
       fetch(`${API_BASE_URL}/bookings/my`, {
         headers: { Authorization: `Bearer ${token}` },
       })
@@ -66,6 +92,13 @@ export default function CustomerDashboardPage() {
     } else {
       setLoading(false);
     }
+
+    const onProfileUpdated = () => {
+      const latest = getSavedUserProfile();
+      if (latest) setUser(latest);
+    };
+    window.addEventListener('devsutra-profile-updated', onProfileUpdated);
+    return () => window.removeEventListener('devsutra-profile-updated', onProfileUpdated);
   }, [router]);
 
   const handleLogout = () => {
@@ -133,6 +166,61 @@ export default function CustomerDashboardPage() {
       </div>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-1 w-full space-y-8 font-sans">
+        {/* PRIMARY FOCUS: MY HOROSCOPE */}
+        <MyHoroscopePortal />
+
+        {/* 5 MAIN CORE SERVICES STRIP */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-heading font-bold text-maroon">
+              Main DevSutra Services
+            </h2>
+            <span className="text-[11px] text-brown/65">Kundali • Horoscope • Pujas • Verified Pandits</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <a
+              href="#my-horoscope"
+              className="p-4 bg-white rounded-2xl border border-beige hover:border-gold shadow-sm transition group"
+            >
+              <Compass className="w-6 h-6 text-amber-600 mb-2 group-hover:scale-105 transition" />
+              <p className="font-bold text-xs text-maroon">1. Kundali</p>
+              <p className="text-[11px] text-brown/70 mt-0.5">Birth Chart Analysis</p>
+            </a>
+            <a
+              href="#my-horoscope"
+              className="p-4 bg-white rounded-2xl border border-beige hover:border-gold shadow-sm transition group"
+            >
+              <Sun className="w-6 h-6 text-orange-600 mb-2 group-hover:scale-105 transition" />
+              <p className="font-bold text-xs text-maroon">2. Horoscope</p>
+              <p className="text-[11px] text-brown/70 mt-0.5">Daily Personalized</p>
+            </a>
+            <Link
+              href="/customer/dashboard#my-horoscope"
+              className="p-4 bg-white rounded-2xl border border-beige hover:border-gold shadow-sm transition group"
+            >
+              <Sparkles className="w-6 h-6 text-amber-700 mb-2 group-hover:scale-105 transition" />
+              <p className="font-bold text-xs text-maroon">3. Yearly Horoscope</p>
+              <p className="text-[11px] text-brown/70 mt-0.5">Dasha & Annual Transits</p>
+            </Link>
+            <Link
+              href="/pujas"
+              className="p-4 bg-white rounded-2xl border border-beige hover:border-gold shadow-sm transition group"
+            >
+              <Flame className="w-6 h-6 text-rose-600 mb-2 group-hover:scale-105 transition" />
+              <p className="font-bold text-xs text-maroon">4. Pooja On Demand</p>
+              <p className="text-[11px] text-brown/70 mt-0.5">Book a Specific Puja</p>
+            </Link>
+            <Link
+              href="/pandits"
+              className="p-4 bg-white rounded-2xl border border-beige hover:border-gold shadow-sm transition group col-span-2 sm:col-span-1"
+            >
+              <Users className="w-6 h-6 text-maroon mb-2 group-hover:scale-105 transition" />
+              <p className="font-bold text-xs text-maroon">5. Book Pandit</p>
+              <p className="text-[11px] text-brown/70 mt-0.5">Verified Pandits</p>
+            </Link>
+          </div>
+        </section>
+
         {/* Metric Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <div className="bg-white p-5 rounded-2xl border border-beige shadow-sacred">

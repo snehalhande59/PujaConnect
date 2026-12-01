@@ -41,14 +41,25 @@ export class PanditsController {
    * Public: Browse verified Pandits (Marketplace discovery)
    */
   @Get()
-  @ApiOperation({ summary: 'Browse verified Pandits on the public marketplace' })
+  @ApiOperation({ summary: 'Browse verified Pandits with optional puja, city, date & slot eligibility filtering' })
   async findPublicPandits(
     @Query('city') city?: string,
     @Query('search') search?: string,
     @Query('specialization') specialization?: string,
     @Query('language') language?: string,
+    @Query('pujaId') pujaId?: string,
+    @Query('date') date?: string,
+    @Query('timeSlot') timeSlot?: string,
   ) {
-    return this.panditsService.findPublicPandits({ city, search, specialization, language });
+    return this.panditsService.findPublicPandits({
+      city,
+      search,
+      specialization,
+      language,
+      pujaId,
+      date,
+      timeSlot,
+    });
   }
 
   /**

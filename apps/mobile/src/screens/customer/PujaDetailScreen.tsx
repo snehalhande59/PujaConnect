@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,28 +7,72 @@ import {
   TouchableOpacity,
   Platform,
   StatusBar,
+  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
-import { Puja } from '../../types';
-import { Badge } from '../../components/common/Badge';
+import { api } from '../../api/client';
+import { useLanguage } from '../../context/LanguageContext';
+import { Puja, PujaKit } from '../../types';
 
 interface PujaDetailScreenProps {
   puja: Puja;
+  recommendationLogId?: string;
   onBack: () => void;
-  onBookNow: (puja: Puja) => void;
+  onBookNow: (puja: Puja, selectedKitId?: string, recommendationLogId?: string) => void;
 }
 
 export const PujaDetailScreen: React.FC<PujaDetailScreenProps> = ({
-  puja,
+  puja: initialPuja,
+  recommendationLogId,
   onBack,
   onBookNow,
 }) => {
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
-  const headerPaddingTop = Platform.OS === 'android'
-    ? (StatusBar.currentHeight || 28) + 8
-    : Math.max(insets.top, 20) + 6;
+  const headerPaddingTop =
+    Platform.OS === 'android'
+      ? (StatusBar.currentHeight || 28) + 8
+      : Math.max(insets.top, 20) + 6;
+
+  const [puja, setPuja] = useState<Puja>(initialPuja);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [selectedKitId, setSelectedKitId] = useState<string | undefined>(() => {
+    const kits = initialPuja.kits || [];
+    return (kits.find((k) => k.isAvailable && k.kitType === 'BASIC') || kits[0])?.id;
+  });
+
+  useEffect(() => {
+    const lookupKey = initialPuja.slug || initialPuja.id;
+    if (!lookupKey) return;
+    let active = true;
+    setLoadingDetail(true);
+    api
+      .getPujaDetails(lookupKey)
+      .then((detail) => {
+        if (!active || !detail) return;
+        setPuja(detail);
+        const kits = detail.kits || [];
+        if (kits.length > 0 && !selectedKitId) {
+          const def = kits.find((k) => k.isAvailable && k.kitType === 'BASIC') || kits[0];
+          setSelectedKitId(def?.id);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingDetail(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialPuja.id, initialPuja.slug]);
+
+  const kits: PujaKit[] = Array.isArray(puja.kits) ? puja.kits : [];
+  const vidhiSteps = (puja.vidhi || '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
 
   return (
     <View style={styles.safe}>
@@ -65,8 +109,8 @@ export const PujaDetailScreen: React.FC<PujaDetailScreenProps> = ({
 
             <View style={styles.statBox}>
               <Ionicons name="cash-outline" size={16} color={colors.primary} />
-              <Text style={styles.statLabel}>Starting Dakshina</Text>
-              <Text style={styles.statValue}>₹{puja.basePrice}</Text>
+              <Text style={styles.statLabel}>Base Charges</Text>
+              <Text style={styles.statValue}>₹{Number(puja.basePrice).toLocaleString('en-IN')}</Text>
             </View>
 
             <View style={styles.statDivider} />
@@ -74,94 +118,145 @@ export const PujaDetailScreen: React.FC<PujaDetailScreenProps> = ({
             <View style={styles.statBox}>
               <Ionicons name="shield-checkmark-outline" size={16} color="#166534" />
               <Text style={styles.statLabel}>Vedic Vidhi</Text>
-              <Text style={styles.statValue}>100% Certified</Text>
+              <Text style={styles.statValue}>Verified</Text>
             </View>
           </View>
         </View>
 
-        {/* Significance & Vidhi Overview */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionHeading}>Spiritual Significance</Text>
-          <Text style={styles.bodyText}>
-            {puja.description ||
-              'This sacred ceremony invokes the cosmic blessings of the divine deities, purifying your living environment and harmonizing planetary influences according to classical Vedic scriptures.'}
-          </Text>
-        </View>
-
-        {/* Key Ritual Steps Performed */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionHeading}>Key Rituals Included in Vidhi</Text>
-          <View style={styles.stepsList}>
-            <View style={styles.stepItem}>
-              <View style={styles.stepDot}>
-                <Text style={styles.stepNum}>1</Text>
-              </View>
-              <View style={styles.stepContent}>
-                <Text style={styles.stepTitle}>Sankalpa & Kalash Sthapana</Text>
-                <Text style={styles.stepDesc}>
-                  Devotee sankalpa invoking gotra, family names and auspicious intentions.
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.stepItem}>
-              <View style={styles.stepDot}>
-                <Text style={styles.stepNum}>2</Text>
-              </View>
-              <View style={styles.stepContent}>
-                <Text style={styles.stepTitle}>Shodashopachara Pujan</Text>
-                <Text style={styles.stepDesc}>
-                  16-step traditional Vedic worship with flower garlands, sandalwood & dhoop.
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.stepItem}>
-              <View style={styles.stepDot}>
-                <Text style={styles.stepNum}>3</Text>
-              </View>
-              <View style={styles.stepContent}>
-                <Text style={styles.stepTitle}>Sacred Vedic Havan / Homam</Text>
-                <Text style={styles.stepDesc}>
-                  Ahuti of pure cow ghee, medicinal herbs and navdhanya into sacred Agni.
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.stepItem}>
-              <View style={styles.stepDot}>
-                <Text style={styles.stepNum}>4</Text>
-              </View>
-              <View style={styles.stepContent}>
-                <Text style={styles.stepTitle}>Maha Aarti & Vedic Ashirwad</Text>
-                <Text style={styles.stepDesc}>
-                  Final Mangal Aarti, distribution of sacred prasad and pandit blessings.
-                </Text>
-              </View>
-            </View>
+        {loadingDetail && (
+          <View style={styles.syncRow}>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={styles.syncText}>Syncing configured kits & Vidhi...</Text>
           </View>
-        </View>
+        )}
 
-        {/* Samagri Inclusions Note */}
-        <View style={styles.samagriNoteCard}>
-          <Ionicons name="gift-outline" size={24} color={colors.secondary} />
-          <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={styles.samagriNoteTitle}>Samagri Kit Option</Text>
-            <Text style={styles.samagriNoteDesc}>
-              You can choose to bring your own ingredients or add a complete 100% pure DevSutra Samagri Kit during booking.
+        {/* Description & Significance */}
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionHeading}>{t('detail_title')}</Text>
+          <Text style={styles.bodyText}>{puja.description}</Text>
+          {Array.isArray(puja.availableLocations) && puja.availableLocations.length > 0 && (
+            <Text style={styles.locationMeta}>
+              {t('detail_locations')}: {puja.availableLocations.join(', ')}
             </Text>
-          </View>
+          )}
         </View>
+
+        {/* Vidhi */}
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionHeading}>{t('detail_vidhi')}</Text>
+          {vidhiSteps.length > 0 ? (
+            <View style={styles.stepsList}>
+              {vidhiSteps.map((stepText, idx) => (
+                <View key={idx} style={styles.stepItem}>
+                  <View style={styles.stepDot}>
+                    <Text style={styles.stepNum}>{idx + 1}</Text>
+                  </View>
+                  <View style={styles.stepContent}>
+                    <Text style={styles.stepTitle}>{stepText.replace(/^\d+\.\s*/, '')}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <View style={styles.stepsList}>
+              {[
+                'Sankalpa & Kalash Sthapana',
+                'Ganesh & Navgraha Avahanam',
+                'Shodashopachara Pujan & Mantra Japa',
+                'Sacred Havan & Maha Aarti',
+              ].map((stepText, idx) => (
+                <View key={idx} style={styles.stepItem}>
+                  <View style={styles.stepDot}>
+                    <Text style={styles.stepNum}>{idx + 1}</Text>
+                  </View>
+                  <View style={styles.stepContent}>
+                    <Text style={styles.stepTitle}>{stepText}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+
+        {/* Required Samagri Checklist */}
+        {Array.isArray(puja.requiredSamagri) && puja.requiredSamagri.length > 0 && (
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionHeading}>Required Samagri</Text>
+            <View style={styles.chipsWrap}>
+              {puja.requiredSamagri.map((item, idx) => (
+                <View key={idx} style={styles.samagriChip}>
+                  <Text style={styles.samagriChipText}>{item}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {/* Configured Puja Kits */}
+        {kits.length > 0 && (
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionHeading}>
+              {t('detail_select_kit')} ({kits.length})
+            </Text>
+            <Text style={styles.kitSubtext}>
+              Only kits configured for {puja.title} in the database are displayed.
+            </Text>
+            {kits.map((kit) => {
+              const active = selectedKitId === kit.id;
+              const items = Array.isArray(kit.includedItems) ? kit.includedItems : [];
+              return (
+                <TouchableOpacity
+                  key={kit.id}
+                  disabled={!kit.isAvailable}
+                  onPress={() => setSelectedKitId(kit.id)}
+                  style={[
+                    styles.kitOption,
+                    active && styles.kitOptionActive,
+                    !kit.isAvailable && { opacity: 0.5 },
+                  ]}
+                  activeOpacity={0.85}
+                >
+                  <View style={styles.kitHeaderRow}>
+                    <Text style={styles.kitName}>{kit.name}</Text>
+                    <Text style={styles.kitPrice}>
+                      {Number(kit.price) === 0
+                        ? '₹0'
+                        : `+₹${Number(kit.price).toLocaleString('en-IN')}`}
+                    </Text>
+                  </View>
+                  {kit.description ? (
+                    <Text style={styles.kitDesc}>{kit.description}</Text>
+                  ) : null}
+                  {items.length > 0 && (
+                    <Text style={styles.kitItemsText}>
+                      Includes:{' '}
+                      {items
+                        .map((i: any) =>
+                          typeof i === 'string' ? i : `${i.name} (${i.quantity || '1'})`,
+                        )
+                        .join(', ')}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
 
       {/* Bottom Sticky Action Bar */}
       <View style={styles.bottomBar}>
         <View>
-          <Text style={styles.bottomLabel}>Dakshina</Text>
-          <Text style={styles.bottomPrice}>₹{puja.basePrice}</Text>
+          <Text style={styles.bottomLabel}>Base Puja Charge</Text>
+          <Text style={styles.bottomPrice}>
+            ₹{Number(puja.basePrice).toLocaleString('en-IN')}
+          </Text>
         </View>
-        <TouchableOpacity style={styles.bookCtaBtn} onPress={() => onBookNow(puja)}>
-          <Text style={styles.bookCtaText}>Book This Puja</Text>
+        <TouchableOpacity
+          style={styles.bookCtaBtn}
+          onPress={() => onBookNow(puja, selectedKitId, recommendationLogId)}
+        >
+          <Text style={styles.bookCtaText}>{t('detail_book_cta')}</Text>
           <Ionicons name="arrow-forward" size={16} color={colors.textWhite} />
         </TouchableOpacity>
       </View>
@@ -196,14 +291,14 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 16,
-    paddingBottom: 90,
+    paddingBottom: 95,
   },
   heroCard: {
     backgroundColor: colors.primaryDark,
     borderRadius: 16,
     padding: 20,
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   heroIconCircle: {
     width: 72,
@@ -256,6 +351,18 @@ const styles = StyleSheet.create({
     height: 30,
     backgroundColor: colors.borderLight,
   },
+  syncRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+    justifyContent: 'center',
+  },
+  syncText: {
+    fontSize: 12,
+    color: colors.primary,
+    fontWeight: '600',
+  },
   sectionCard: {
     backgroundColor: colors.surface,
     borderRadius: 14,
@@ -268,18 +375,25 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: colors.textPrimary,
-    marginBottom: 10,
+    marginBottom: 8,
   },
   bodyText: {
     fontSize: 13,
     color: colors.textSecondary,
     lineHeight: 20,
   },
+  locationMeta: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+    marginTop: 8,
+  },
   stepsList: {
-    gap: 14,
+    gap: 10,
   },
   stepItem: {
     flexDirection: 'row',
+    alignItems: 'center',
   },
   stepDot: {
     width: 24,
@@ -302,35 +416,68 @@ const styles = StyleSheet.create({
   },
   stepTitle: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
     color: colors.textPrimary,
   },
-  stepDesc: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
-    lineHeight: 16,
-  },
-  samagriNoteCard: {
-    backgroundColor: colors.secondaryLight,
-    borderRadius: 12,
-    padding: 14,
+  chipsWrap: {
     flexDirection: 'row',
-    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  samagriChip: {
+    backgroundColor: '#FBF6EE',
     borderWidth: 1,
-    borderColor: colors.secondary,
-    marginBottom: 16,
+    borderColor: '#E5D3B3',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
-  samagriNoteTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.secondary,
-  },
-  samagriNoteDesc: {
+  samagriChipText: {
     fontSize: 11,
-    color: colors.textPrimary,
-    marginTop: 2,
-    lineHeight: 15,
+    color: '#4B3E37',
+    fontWeight: '600',
+  },
+  kitSubtext: {
+    fontSize: 11.5,
+    color: colors.textSecondary,
+    marginBottom: 10,
+  },
+  kitOption: {
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: colors.borderLight,
+    backgroundColor: '#FFFFFF',
+    marginBottom: 8,
+  },
+  kitOptionActive: {
+    borderColor: colors.primary,
+    backgroundColor: '#FFFBEB',
+  },
+  kitHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  kitName: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  kitPrice: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#166534',
+  },
+  kitDesc: {
+    fontSize: 11.5,
+    color: colors.textSecondary,
+    marginTop: 4,
+  },
+  kitItemsText: {
+    fontSize: 11,
+    color: '#4E3F37',
+    marginTop: 6,
   },
   bottomBar: {
     position: 'absolute',
@@ -345,10 +492,6 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderTopWidth: 1,
     borderTopColor: colors.borderLight,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
     elevation: 4,
   },
   bottomLabel: {

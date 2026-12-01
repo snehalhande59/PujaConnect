@@ -83,6 +83,8 @@ export const storage = {
     try {
       if (Platform.OS !== 'web') {
         await SecureStore.setItemAsync(TOKEN_KEY, token);
+      } else if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(TOKEN_KEY, token);
       }
     } catch (e) {
       // Fallback in memory
@@ -94,6 +96,12 @@ export const storage = {
     try {
       if (Platform.OS !== 'web') {
         const stored = await SecureStore.getItemAsync(TOKEN_KEY);
+        if (stored) {
+          memoryToken = stored;
+          return stored;
+        }
+      } else if (typeof window !== 'undefined' && window.localStorage) {
+        const stored = window.localStorage.getItem(TOKEN_KEY);
         if (stored) {
           memoryToken = stored;
           return stored;
@@ -121,6 +129,8 @@ export const storage = {
     try {
       if (Platform.OS !== 'web') {
         await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user));
+      } else if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(USER_KEY, JSON.stringify(user));
       }
     } catch (e) {
       // ignore
@@ -132,6 +142,12 @@ export const storage = {
     try {
       if (Platform.OS !== 'web') {
         const stored = await SecureStore.getItemAsync(USER_KEY);
+        if (stored) {
+          memoryUser = JSON.parse(stored);
+          return memoryUser;
+        }
+      } else if (typeof window !== 'undefined' && window.localStorage) {
+        const stored = window.localStorage.getItem(USER_KEY);
         if (stored) {
           memoryUser = JSON.parse(stored);
           return memoryUser;
@@ -221,6 +237,9 @@ export const storage = {
         if (prevUserId) {
           await SecureStore.deleteItemAsync(`${BOOKINGS_KEY}_${prevUserId}`);
         }
+      } else if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(TOKEN_KEY);
+        window.localStorage.removeItem(USER_KEY);
       }
     } catch (e) {
       // ignore
@@ -512,12 +531,18 @@ export const api = {
     search?: string;
     specialization?: string;
     language?: string;
+    pujaId?: string;
+    date?: string;
+    timeSlot?: string;
   }): Promise<PanditProfile[]> {
     const query = new URLSearchParams();
     if (params?.city) query.append('city', params.city);
     if (params?.search) query.append('search', params.search);
     if (params?.specialization) query.append('specialization', params.specialization);
     if (params?.language) query.append('language', params.language);
+    if (params?.pujaId) query.append('pujaId', params.pujaId);
+    if (params?.date) query.append('date', params.date);
+    if (params?.timeSlot) query.append('timeSlot', params.timeSlot);
     const qs = query.toString();
     return apiRequest<PanditProfile[]>(`/pandits${qs ? `?${qs}` : ''}`);
   },
@@ -527,8 +552,54 @@ export const api = {
     search?: string;
     specialization?: string;
     language?: string;
+    pujaId?: string;
+    date?: string;
+    timeSlot?: string;
   }): Promise<PanditProfile[]> {
     return this.getVerifiedPandits(params);
+  },
+
+  async getPanditAvailability(panditId: string, date: string) {
+    return apiRequest<any>(
+      `/availability/pandit/${encodeURIComponent(panditId)}?date=${encodeURIComponent(date)}`,
+    );
+  },
+
+  // --- PERSONALIZED MY HOROSCOPE & KUNDALI ---
+  async getMyHoroscope() {
+    return apiRequest<any>('/horoscope/me');
+  },
+
+  async saveBirthDetails(params: {
+    birthDate: string;
+    birthTime: string;
+    birthPlace: string;
+    gender?: string;
+    fullName?: string;
+  }) {
+    return apiRequest<any>('/horoscope/birth-details', {
+      method: 'PUT',
+      body: JSON.stringify(params),
+    });
+  },
+
+  async selectHoroscopeRecommendation(logId: string) {
+    return apiRequest<any>(`/horoscope/recommendations/${encodeURIComponent(logId)}/select`, {
+      method: 'POST',
+    });
+  },
+
+  async previewBookingPrice(params: {
+    pujaId: string;
+    panditProfileId?: string;
+    pujaKitId?: string;
+    includeSamagri?: boolean;
+    couponCode?: string;
+  }) {
+    return apiRequest<any>('/bookings/preview-price', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
   },
 
   async getPanditDetails(id: string): Promise<PanditProfile> {
@@ -572,6 +643,9 @@ export const api = {
   async createBooking(params: {
     pujaId: string;
     panditProfileId: string;
+    pujaKitId?: string;
+    recommendationLogId?: string;
+    couponCode?: string;
     pujaDate: string;
     pujaTimeSlot: string;
     pujaLanguage: string;
@@ -604,23 +678,8 @@ export const api = {
   async getMyBookings(): Promise<Booking[]> {
     const currentUser = await storage.getUser().catch(() => null);
     if (!currentUser) return [];
-
-    try {
-      const serverBookings = await apiRequest<Booking[]>('/bookings/my');
-      const localBookings = await storage.getLocalBookings();
-
-      const combined = [...(localBookings || []), ...(serverBookings || [])];
-      // remove duplicate ids while preserving order
-      const map = new Map<string, Booking>();
-      for (const b of combined) {
-        if (b && b.id && !map.has(b.id)) {
-          map.set(b.id, b);
-        }
-      }
-      return Array.from(map.values());
-    } catch (e) {
-      return storage.getLocalBookings();
-    }
+    const serverBookings = await apiRequest<Booking[]>('/bookings/my');
+    return Array.isArray(serverBookings) ? serverBookings : [];
   },
 
   async getMyPanditBookings(): Promise<Booking[]> {

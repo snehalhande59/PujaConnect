@@ -14,6 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { api } from '../../api/client';
+import { useLanguage } from '../../context/LanguageContext';
 import { PanditProfile, Puja } from '../../types';
 import { Badge } from '../../components/common/Badge';
 import { MASTER_PUJAS } from '../../data/pujaCatalogData';
@@ -35,6 +36,7 @@ export const CustomerExploreScreen: React.FC<CustomerExploreScreenProps> = ({
   initialQuery = '',
   initialTab = 'PANDITS',
 }) => {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'PANDITS' | 'PUJAS'>(initialTab);
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [selectedCity, setSelectedCity] = useState('All Cities');
@@ -86,9 +88,7 @@ export const CustomerExploreScreen: React.FC<CustomerExploreScreenProps> = ({
               <Ionicons name="arrow-back" size={20} color={colors.primary} />
             </TouchableOpacity>
           )}
-          <Text style={styles.title}>
-            {activeTab === 'PANDITS' ? 'Find Certified Pandits' : 'Discover Sacred Pujas'}
-          </Text>
+          <Text style={styles.title}>{t('explore_title')}</Text>
           {onBack && <View style={{ width: 36 }} />}
         </View>
         <View style={styles.searchContainer}>
@@ -97,8 +97,8 @@ export const CustomerExploreScreen: React.FC<CustomerExploreScreenProps> = ({
             style={styles.searchInput}
             placeholder={
               activeTab === 'PANDITS'
-                ? 'Search pandits by name, language, gotra...'
-                : 'Search pujas, havans, rituals...'
+                ? t('home_pandits_title')
+                : t('catalog_search_placeholder')
             }
             placeholderTextColor={colors.textSecondary}
             value={searchQuery}
@@ -130,7 +130,7 @@ export const CustomerExploreScreen: React.FC<CustomerExploreScreenProps> = ({
               color={activeTab === 'PANDITS' ? colors.primary : colors.textSecondary}
             />
             <Text style={[styles.tabText, activeTab === 'PANDITS' && styles.tabTextActive]}>
-              Verified Pandits
+              {t('explore_pandits_tab')}
             </Text>
           </TouchableOpacity>
 
@@ -144,7 +144,7 @@ export const CustomerExploreScreen: React.FC<CustomerExploreScreenProps> = ({
               color={activeTab === 'PUJAS' ? colors.primary : colors.textSecondary}
             />
             <Text style={[styles.tabText, activeTab === 'PUJAS' && styles.tabTextActive]}>
-              Sacred Pujas
+              {t('explore_pujas_tab')}
             </Text>
           </TouchableOpacity>
         </View>

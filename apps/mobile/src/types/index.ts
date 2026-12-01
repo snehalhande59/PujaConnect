@@ -34,12 +34,22 @@ export interface PanditProfile {
   serviceAreas?: string[];
   bio?: string;
   basePrice?: number;
+  travelCharges?: number;
+  additionalCharges?: number;
   averageRating: number;
   rating?: number;
   totalReviews: number;
   verificationStatus: 'PENDING' | 'VERIFIED' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
   rejectionReason?: string;
   isAvailable?: boolean;
+  isAvailableForRequestedSlot?: boolean;
+  reviews?: Array<{
+    id: string;
+    rating: number;
+    comment?: string;
+    createdAt: string;
+    customerName: string;
+  }>;
   user?: {
     id?: string;
     firstName: string;
@@ -72,12 +82,26 @@ export interface PujaCategory {
 
 export type Category = PujaCategory;
 
+export interface PujaKit {
+  id: string;
+  pujaId?: string;
+  kitType: 'NONE' | 'BASIC' | 'COMPLETE';
+  name: string;
+  description?: string;
+  price: number | string;
+  includedItems?: Array<{ name: string; quantity?: string } | string>;
+  isAvailable: boolean;
+}
+
 export interface Puja {
   id: string;
   categoryId: string;
   title: string;
   slug: string;
   description: string;
+  vidhi?: string;
+  benefits?: string[];
+  availableLocations?: string[];
   basePrice: number | string;
   samagriPrice?: number | string;
   durationMinutes: number;
@@ -86,9 +110,12 @@ export interface Puja {
   requiredSamagri?: string[];
   imageUrl?: string;
   category?: { id: string; name: string; slug: string };
+  kits?: PujaKit[];
   panditServices?: Array<{
     panditProfile: PanditProfile;
     customPrice?: number;
+    travelCharges?: number;
+    additionalCharges?: number;
   }>;
 }
 

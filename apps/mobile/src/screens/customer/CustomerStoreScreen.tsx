@@ -19,6 +19,7 @@ import { colors } from '../../theme/colors';
 import { api } from '../../api/client';
 import { Product } from '../../types';
 import { useCart } from '../../context/CartContext';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface CustomerStoreScreenProps {
   onBack?: () => void;
@@ -111,6 +112,7 @@ const COMPLETE_PUJA_KITS: Product[] = [
 
 export const CustomerStoreScreen: React.FC<CustomerStoreScreenProps> = ({ onBack, onNavigateCart }) => {
   const { cart, itemCount, addToCart } = useCart();
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const headerPaddingTop = Platform.OS === 'android'
     ? (StatusBar.currentHeight || 28) + 8
@@ -200,8 +202,8 @@ export const CustomerStoreScreen: React.FC<CustomerStoreScreenProps> = ({ onBack
             </TouchableOpacity>
           )}
           <View style={styles.headerTitleWrap}>
-            <Text style={styles.headerTitle}>संपूर्ण पूजा किट व सामग्री स्टोअर</Text>
-            <Text style={styles.headerSubtitle}>Pure & Consecrated Puja Thalis</Text>
+            <Text style={styles.headerTitle}>{t('store_title')}</Text>
+            <Text style={styles.headerSubtitle}>{t('profile_guarantee_sub')}</Text>
           </View>
           <TouchableOpacity style={styles.cartIconBtn} onPress={onNavigateCart} activeOpacity={0.7}>
             <Ionicons name="cart-outline" size={22} color={colors.primary} />

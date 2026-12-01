@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { api, storage } from '../../api/client';
+import { useLanguage } from '../../context/LanguageContext';
 import { Puja, PanditProfile, Booking } from '../../types';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
@@ -29,6 +30,8 @@ interface BookingFlowScreenProps {
   initialPuja?: Puja;
   initialPandit?: PanditProfile;
   initialKitTier?: 'NONE' | 'BASIC' | 'COMPLETE';
+  initialKitId?: string;
+  recommendationLogId?: string;
   onBack: () => void;
   onBookingSuccess: (booking: Booking) => void;
 }
@@ -48,38 +51,16 @@ const QUICK_MINUTES = ['00', '15', '30', '45'];
 
 const LANGUAGES = ['Hindi', 'Sanskrit', 'Marathi', 'Gujarati', 'Telugu', 'Tamil', 'English'];
 
-const DEFAULT_VERIFIED_PANDIT: PanditProfile = {
-  id: 'b5544b34-6128-4dc8-bc1b-672bb95fd743',
-  userId: 'devendra_shastri_user_1',
-  fullName: 'Pt. Devendra Shastri',
-  experienceYears: 12,
-  languages: ['Marathi', 'Hindi', 'Sanskrit'],
-  specializations: ['Satyanarayan Mahapuja', 'Griha Pravesh', 'Ganesh Puja', 'Ganpati Hawan'],
-  city: 'Pune',
-  state: 'Maharashtra',
-  serviceAreas: ['Pune', 'Surrounding areas'],
-  bio: 'Vedic scholar with deep ritual mastery across Pune and Maharashtra. Conducts authentic Vidhi in Marathi, Hindi and Sanskrit.',
-  basePrice: 2100,
-  averageRating: 4.9,
-  totalReviews: 24,
-  verificationStatus: 'VERIFIED',
-  isAvailable: true,
-  user: {
-    id: 'devendra_shastri_user_1',
-    email: 'devendra@pujaconnect.in',
-    role: 'PANDIT',
-    firstName: 'Devendra',
-    lastName: 'Shastri',
-  } as any,
-};
-
 export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
   initialPuja,
   initialPandit,
   initialKitTier,
+  initialKitId,
+  recommendationLogId,
   onBack,
   onBookingSuccess,
 }) => {
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const headerPaddingTop = Platform.OS === 'android'
     ? (StatusBar.currentHeight || 28) + 8
@@ -87,11 +68,12 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
 
-  // Form State - initialized with guaranteed verified pandit so spinner never hangs
-  const [selectedPuja, setSelectedPuja] = useState<Puja | null>(initialPuja || MASTER_PUJAS[0]);
-  const [selectedPandit, setSelectedPandit] = useState<PanditProfile>(initialPandit || DEFAULT_VERIFIED_PANDIT);
-  const [availablePujas, setAvailablePujas] = useState<Puja[]>(MASTER_PUJAS);
-  const [availablePandits, setAvailablePandits] = useState<PanditProfile[]>([initialPandit || DEFAULT_VERIFIED_PANDIT]);
+  // Form State - populated dynamically from PostgreSQL API
+  const [selectedPuja, setSelectedPuja] = useState<Puja | null>(initialPuja || null);
+  const [selectedPandit, setSelectedPandit] = useState<PanditProfile | null>(initialPandit || null);
+  const [availablePujas, setAvailablePujas] = useState<Puja[]>(initialPuja ? [initialPuja] : []);
+  const [availablePandits, setAvailablePandits] = useState<PanditProfile[]>(initialPandit ? [initialPandit] : []);
+  const [loadingPandits, setLoadingPandits] = useState<boolean>(true);
 
   // Step 2: Interactive Dynamic Vedic Calendar & Time State
   const today = useMemo(() => new Date(), []);
@@ -151,45 +133,65 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
   const [selectedLanguage, setSelectedLanguage] = useState('Marathi');
   const [specialInstructions, setSpecialInstructions] = useState('');
 
-  // Step 4: 3-Tier Samagri Kit Option
+  // Step 4: Configured Puja Kits + Backend Authoritative Pricing Preview
   const [selectedKitTier, setSelectedKitTier] = useState<'NONE' | 'BASIC' | 'COMPLETE'>(initialKitTier || 'BASIC');
+  const [configuredKits, setConfiguredKits] = useState<any[]>(initialPuja?.kits || []);
+  const [selectedKitId, setSelectedKitId] = useState<string | undefined>(initialKitId);
+  const [backendAvailability, setBackendAvailability] = useState<any | null>(null);
+  const [loadingAvailability, setLoadingAvailability] = useState(false);
+  const [backendPricing, setBackendPricing] = useState<any | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Load backend pujas or additional pandits gracefully
+  // Load customer default city/address, live puja details (kits), eligible pandits & coupons
   useEffect(() => {
     let isMounted = true;
     const loadPrerequisites = async () => {
       try {
         setLoading(true);
-        if (!selectedPuja) {
+        const custProfile = await api.getCustomerProfile().catch(() => null);
+        if (isMounted && custProfile) {
+          const defAddr = custProfile.addresses?.find((a: any) => a.isDefault) || custProfile.addresses?.[0];
+          if (defAddr?.addressLine1) {
+            setVenueAddress([defAddr.addressLine1, defAddr.addressLine2].filter(Boolean).join(', '));
+          }
+          if (!initialPandit && (defAddr?.city || custProfile.city)) {
+            setCity(defAddr?.city || custProfile.city);
+          }
+          if (defAddr?.pincode || custProfile.pincode) {
+            setPincode(defAddr?.pincode || custProfile.pincode);
+          }
+        }
+
+        let targetPuja = selectedPuja;
+        if (!targetPuja) {
           const pujas = await api.getPujas().catch(() => []);
           if (isMounted && pujas && pujas.length > 0) {
             setAvailablePujas(pujas);
+            targetPuja = pujas[0];
             setSelectedPuja(pujas[0]);
           }
         }
-        const pandits = await api.getPandits({ city }).catch(() => []);
-        if (isMounted && Array.isArray(pandits) && pandits.length > 0) {
-          setAvailablePandits(pandits);
-          if (!initialPandit) {
-            setSelectedPandit(pandits[0]);
-          }
-        } else {
-          // Fallback to all verified pandits if none found in city filter
-          const allPandits = await api.getPandits().catch(() => []);
-          if (isMounted && Array.isArray(allPandits) && allPandits.length > 0) {
-            setAvailablePandits(allPandits);
-            if (!initialPandit) {
-              setSelectedPandit(allPandits[0]);
+
+        if (targetPuja) {
+          const detail = await api.getPujaDetails(targetPuja.slug || targetPuja.id).catch(() => null);
+          if (isMounted && detail) {
+            setSelectedPuja(detail);
+            const kits = Array.isArray(detail.kits) ? detail.kits : [];
+            setConfiguredKits(kits);
+            if (initialKitId && kits.some((k: any) => k.id === initialKitId)) {
+              setSelectedKitId(initialKitId);
+            } else if (kits.length > 0) {
+              const def = kits.find((k: any) => k.isAvailable && k.kitType === 'BASIC') || kits[0];
+              setSelectedKitId(def?.id);
+              if (def?.kitType) setSelectedKitTier(def.kitType);
             }
           }
         }
 
-        // Fetch live promotional coupons
         const coupons = await api.getActiveCoupons().catch(() => []);
         if (isMounted && Array.isArray(coupons)) {
           setAvailableCoupons(coupons);
@@ -206,6 +208,75 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
     };
   }, []);
 
+  // Re-fetch real eligible verified Pandits whenever puja, city, or date changes
+  useEffect(() => {
+    let isMounted = true;
+    const pujaKey = selectedPuja?.id || selectedPuja?.slug;
+    if (!pujaKey) return;
+    setLoadingPandits(true);
+    api
+      .getPandits({ pujaId: pujaKey, city, date: selectedDate })
+      .then(async (list) => {
+        if (!isMounted) return;
+        let finalList = Array.isArray(list) ? list : [];
+        if (finalList.length === 0) {
+          finalList = await api.getPandits({ pujaId: pujaKey }).catch(() => []);
+        }
+        if (!isMounted) return;
+        setAvailablePandits(finalList);
+        if (finalList.length > 0) {
+          if (!initialPandit && !finalList.some((p) => p.id === selectedPandit?.id)) {
+            setSelectedPandit(finalList[0]);
+          }
+        } else if (!initialPandit) {
+          setSelectedPandit(null);
+        }
+      })
+      .catch(() => {
+        if (isMounted && !initialPandit) {
+          setAvailablePandits([]);
+          setSelectedPandit(null);
+        }
+      })
+      .finally(() => {
+        if (isMounted) setLoadingPandits(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedPuja?.id, city, selectedDate]);
+
+  // Real slot availability check whenever selectedPandit or selectedDate changes
+  useEffect(() => {
+    let isMounted = true;
+    if (!selectedPandit?.id || !selectedDate) return;
+    setLoadingAvailability(true);
+    api
+      .getPanditAvailability(selectedPandit.id, selectedDate)
+      .then((av) => {
+        if (!isMounted) return;
+        setBackendAvailability(av);
+        if (av?.slots?.length > 0) {
+          const currentOpen = av.slots.find(
+            (s: any) => s.label === selectedTimeSlot && s.available,
+          );
+          if (!currentOpen) {
+            const firstOpen = av.slots.find((s: any) => s.available);
+            if (firstOpen) setSelectedTimeSlot(firstOpen.label);
+          }
+        }
+      })
+      .catch(() => {
+        if (isMounted) setBackendAvailability(null);
+      })
+      .finally(() => {
+        if (isMounted) setLoadingAvailability(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedPandit?.id, selectedDate]);
+
   // Coupon & Promotional Offers State
   const [availableCoupons, setAvailableCoupons] = useState<any[]>([]);
   const [couponCode, setCouponCode] = useState('');
@@ -214,21 +285,53 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
   const [validatingCoupon, setValidatingCoupon] = useState(false);
   const [couponMessage, setCouponMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Pricing Calculation
-  const basePujaPrice = parseFloat(String(selectedPuja?.basePrice || 2500)) || 2500;
-  const panditDakshina = parseFloat(String(selectedPandit?.basePrice || 2100)) || 2100;
+  // Authoritative backend price breakdown whenever puja, pandit, kit, or coupon changes
+  useEffect(() => {
+    let isMounted = true;
+    const pujaKey = selectedPuja?.id || selectedPuja?.slug;
+    if (!pujaKey) return;
+    api
+      .previewBookingPrice({
+        pujaId: pujaKey,
+        panditProfileId: selectedPandit?.id,
+        pujaKitId: selectedKitId,
+        includeSamagri: selectedKitTier !== 'NONE',
+        couponCode: appliedCoupon?.code || undefined,
+      })
+      .then((p) => {
+        if (isMounted && p) setBackendPricing(p);
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedPuja?.id, selectedPandit?.id, selectedKitId, selectedKitTier, appliedCoupon?.code]);
+
+  // Pricing Calculation (Authoritative Backend Preview + Safe Computed Mirror)
+  const selectedConfiguredKit = configuredKits.find((k) => k.id === selectedKitId) || null;
+  const basePujaPrice = Number(backendPricing?.pujaBaseCharges ?? selectedPuja?.basePrice ?? 2500) || 2500;
+  const panditDakshina = Number(backendPricing?.panditDakshina ?? 0);
   const baseSamagriPrice = parseFloat(String(selectedPuja?.samagriPrice || 1100)) || 1100;
-  const completeSamagriPrice = Math.round((baseSamagriPrice * 1.75) / 100) * 100 || 1900;
+  const completeSamagriPrice = Math.round((baseSamagriPrice * 1.6) / 100) * 100 || 1900;
 
-  const kitCost =
-    selectedKitTier === 'NONE'
-      ? 0
-      : selectedKitTier === 'BASIC'
-      ? baseSamagriPrice
-      : completeSamagriPrice;
+  const kitCost = selectedConfiguredKit
+    ? Number(selectedConfiguredKit.price || 0)
+    : Number(
+        backendPricing?.kitCharges ??
+          (selectedKitTier === 'NONE'
+            ? 0
+            : selectedKitTier === 'BASIC'
+            ? baseSamagriPrice
+            : completeSamagriPrice),
+      );
+  const travelCharges = Number(backendPricing?.travelCharges ?? selectedPandit?.travelCharges ?? 0);
+  const otherCharges = Number(backendPricing?.additionalCharges ?? 0) + Number(backendPricing?.platformFee ?? 99);
 
-  const subtotal = Math.max(basePujaPrice, panditDakshina) + kitCost;
-  const totalAmount = Math.max(0, subtotal - discountAmount);
+  const subtotal = basePujaPrice + panditDakshina + kitCost + travelCharges + otherCharges;
+  const effectiveDiscount = Number(backendPricing?.discountAmount ?? discountAmount);
+  const totalAmount = Number(
+    backendPricing?.finalPayableAmount ?? Math.max(0, subtotal - effectiveDiscount),
+  );
 
   const handleApplyCoupon = async (codeToApply?: string) => {
     const code = (codeToApply || couponCode).trim().toUpperCase();
@@ -310,8 +413,10 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
       setError(null);
 
       const currentUser = await storage.getUser().catch(() => null);
-      const custName = currentUser?.fullName || (currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName || ''}`.trim() : 'Devotee');
-      const custPhone = currentUser?.phoneNumber || '9822012345';
+      const custName =
+        currentUser?.fullName ||
+        (currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName || ''}`.trim() : 'Devotee');
+      const custPhone = currentUser?.phoneNumber || '';
 
       const kitName =
         selectedKitTier === 'NONE'
@@ -321,27 +426,29 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
           : 'Complete Puja Kit (54+ Sacred Items)';
 
       const booking = await api.createBooking({
-        pujaId: selectedPuja.id,
+        pujaId: selectedPuja.id || selectedPuja.slug,
         panditProfileId: selectedPandit.id,
+        pujaKitId: selectedKitId || undefined,
+        recommendationLogId: recommendationLogId || undefined,
+        couponCode: appliedCoupon?.code || undefined,
         pujaDate: selectedDate,
         pujaTimeSlot: selectedTimeSlot,
         pujaLanguage: selectedLanguage,
         venueAddress: venueAddress.trim(),
         city: city.trim(),
         pincode: pincode.trim(),
-        includeSamagri: selectedKitTier !== 'NONE',
-        pujaFee: basePujaPrice,
-        samagriFee: kitCost,
-        platformFee: 0,
-        discountAmount,
-        totalAmount,
-        specialInstructions: `${specialInstructions ? specialInstructions + ' | ' : ''}Kit: ${kitName} | ${appliedCoupon ? 'Coupon: ' + appliedCoupon.code + ' (-₹' + discountAmount + ') | ' : ''}Paid via ${paymentDetails.method} (Txn: ${paymentDetails.paymentId})`,
+        includeSamagri: selectedKitId ? kitCost > 0 : selectedKitTier !== 'NONE',
+        specialInstructions: `${specialInstructions ? specialInstructions + ' | ' : ''}Kit: ${selectedConfiguredKit?.name || kitName} | ${appliedCoupon ? 'Coupon: ' + appliedCoupon.code + ' (-₹' + discountAmount + ') | ' : ''}Paid via ${paymentDetails.method} (Txn: ${paymentDetails.paymentId})`,
         customerName: custName,
         customerPhone: custPhone,
         paymentMethod: paymentDetails.method,
-        paymentStatus: 'PAID',
+        paymentStatus: paymentDetails.method === 'CASH' ? 'PENDING' : 'PAID',
         transactionId: paymentDetails.paymentId,
       });
+
+      if (!booking || !booking.id) {
+        throw new Error('Server did not return a confirmed booking reference.');
+      }
 
       // Ensure local object has all needed display properties
       const enrichedBooking: Booking = {
@@ -353,38 +460,19 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
         venueAddress: booking.venueAddress || venueAddress,
         city: booking.city || city,
         pincode: booking.pincode || pincode,
-        totalAmount: booking.totalAmount || paymentDetails.amount,
-        totalPrice: booking.totalPrice || booking.totalAmount || paymentDetails.amount,
+        totalAmount: booking.totalAmount || totalAmount,
+        totalPrice: booking.totalPrice || booking.totalAmount || totalAmount,
         status: booking.status || 'CONFIRMED',
       };
 
-      await storage.saveBooking(enrichedBooking);
       onBookingSuccess(enrichedBooking);
     } catch (e: any) {
-      console.warn('Backend booking fallback:', e);
-      // Fallback booking object so user can test full success flow
-      const fallbackBooking: Booking = {
-        id: paymentDetails.orderId,
-        bookingNumber: `DS-${Date.now().toString().slice(-6)}`,
-        customerProfileId: 'customer_1',
-        panditProfileId: selectedPandit.id,
-        pujaId: selectedPuja.id,
-        pujaDate: selectedDate,
-        pujaTimeSlot: selectedTimeSlot,
-        venueAddress: venueAddress || 'Shivaji Nagar',
-        city: city || 'Pune',
-        pincode: pincode || '411005',
-        includeSamagri: selectedKitTier !== 'NONE',
-        samagriFee: kitCost,
-        totalAmount: paymentDetails.amount,
-        totalPrice: paymentDetails.amount,
-        status: 'CONFIRMED',
-        puja: selectedPuja,
-        panditProfile: selectedPandit as any,
-        createdAt: new Date().toISOString(),
-      };
-      await storage.saveBooking(fallbackBooking);
-      onBookingSuccess(fallbackBooking);
+      const errMsg =
+        e?.message ||
+        'Booking could not be confirmed on the server. The selected slot may have just been booked.';
+      setError(errMsg);
+      setShowPaymentModal(false);
+      Alert.alert('Booking Failed', errMsg);
     } finally {
       setSubmitting(false);
     }
@@ -407,7 +495,7 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
         >
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
-        <Text style={styles.topBarTitle}>Book Sacred Ritual</Text>
+        <Text style={styles.topBarTitle}>{t('booking_title')}</Text>
         <View style={{ width: 36 }} />
       </View>
 
@@ -415,10 +503,10 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
       <View style={styles.progressContainer}>
         <View style={styles.stepsRow}>
           {[
-            { num: 1, label: 'Ritual' },
-            { num: 2, label: 'Muhurat' },
-            { num: 3, label: 'Venue' },
-            { num: 4, label: 'Summary' },
+            { num: 1, label: t('booking_step1') },
+            { num: 2, label: t('booking_step2') },
+            { num: 3, label: t('booking_step3') },
+            { num: 4, label: t('booking_step4') },
           ].map((item) => {
             const isActive = step >= item.num;
             const isCurrent = step === item.num;
@@ -504,8 +592,12 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
                     <Text style={styles.verifiedTagText}>Verified</Text>
                   </View>
                 </View>
-              ) : (
+              ) : loadingPandits ? (
                 <ActivityIndicator color={colors.secondary} />
+              ) : (
+                <Text style={{ fontSize: 12, color: colors.error, paddingVertical: 8 }}>
+                  No verified Pandits found for this selection. Please check another date or city.
+                </Text>
               )}
 
               {/* Other Available Pandits */}
@@ -656,7 +748,7 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
             {/* Time Selector Card */}
             <View style={styles.card}>
               <View style={styles.timeHeaderRow}>
-                <View>
+                <View style={{ flex: 1, marginRight: 8 }}>
                   <Text style={styles.fieldLabel}>Preferred Muhurat & Time</Text>
                   <Text style={styles.helperText}>Select Shubh Choghadiya or set custom AM/PM timing</Text>
                 </View>
@@ -737,37 +829,62 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
                   </View>
                 </View>
               ) : (
-                /* Mode B: Vedic Shubh Muhurat Slots */
+                /* Mode B: Live Backend Slot Availability & Vedic Muhurat Slots */
                 <View style={{ marginTop: 6 }}>
-                  {VEDIC_MUHURAT_SLOTS.map((slot) => {
-                    const isSelected = selectedTimeSlot.startsWith(slot.time) || selectedTimeSlot === slot.label;
+                  {loadingAvailability && (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                      <ActivityIndicator size="small" color={colors.primary} />
+                      <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                        Checking {selectedPandit?.fullName || 'Pandit'}&apos;s live availability for {selectedDate}...
+                      </Text>
+                    </View>
+                  )}
+                  {(backendAvailability?.slots || VEDIC_MUHURAT_SLOTS.map((s) => ({
+                    slotId: s.id,
+                    label: `${s.time} (${s.label.split('(')[0].trim()})`,
+                    time: s.time,
+                    description: s.desc,
+                    available: true,
+                    reason: null,
+                  }))).map((slot: any) => {
+                    const isBooked = slot.available === false;
+                    const isSelected = !isBooked && (selectedTimeSlot === slot.label || selectedTimeSlot.startsWith(slot.time));
                     return (
                       <TouchableOpacity
-                        key={slot.id}
-                        style={[styles.vedicSlotItem, isSelected && styles.vedicSlotItemActive]}
+                        key={slot.slotId || slot.id}
+                        disabled={isBooked}
+                        style={[
+                          styles.vedicSlotItem,
+                          isSelected && styles.vedicSlotItemActive,
+                          isBooked && { opacity: 0.5, backgroundColor: '#F3F4F6' },
+                        ]}
                         onPress={() => {
-                          setSelectedTimeSlot(`${slot.time} (${slot.label.split('(')[0].trim()})`);
-                          const [h, mAmPm] = slot.time.split(':');
-                          const [m, ampm] = mAmPm.split(' ');
+                          setSelectedTimeSlot(slot.label);
+                          const [h, mAmPm] = String(slot.time || '09:00 AM').split(':');
+                          const [m, ampm] = (mAmPm || '00 AM').split(' ');
                           setCustomHour(h);
                           setCustomMinute(m);
-                          setCustomAmPm(ampm as 'AM' | 'PM');
+                          setCustomAmPm((ampm as 'AM' | 'PM') || 'AM');
                         }}
                         activeOpacity={0.7}
                       >
                         <Ionicons
-                          name={isSelected ? 'radio-button-on' : 'radio-button-off'}
+                          name={isBooked ? 'close-circle' : isSelected ? 'radio-button-on' : 'radio-button-off'}
                           size={18}
-                          color={isSelected ? colors.primary : colors.textSecondary}
+                          color={isBooked ? '#DC2626' : isSelected ? colors.primary : colors.textSecondary}
                         />
                         <View style={{ flex: 1, marginLeft: 8 }}>
                           <Text style={[styles.vedicSlotTitle, isSelected && styles.vedicSlotTitleActive]}>
                             {slot.label}
                           </Text>
-                          <Text style={styles.vedicSlotDesc}>{slot.desc}</Text>
+                          <Text style={[styles.vedicSlotDesc, isBooked && { color: '#B91C1C' }]}>
+                            {isBooked ? (slot.reason || 'Unavailable / Booked') : (slot.description || slot.desc)}
+                          </Text>
                         </View>
-                        <View style={styles.timeTag}>
-                          <Text style={styles.timeTagText}>{slot.time}</Text>
+                        <View style={[styles.timeTag, isBooked && { backgroundColor: '#FEE2E2' }]}>
+                          <Text style={[styles.timeTagText, isBooked && { color: '#991B1B' }]}>
+                            {isBooked ? 'Booked' : 'Open'}
+                          </Text>
                         </View>
                       </TouchableOpacity>
                     );
@@ -858,10 +975,11 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
             <View style={styles.summaryCard}>
               <Text style={styles.summaryRitualTitle}>{selectedPuja?.title}</Text>
               <Text style={styles.summaryPanditLine}>
-                Conducted by: Pt.{' '}
-                {selectedPandit?.user?.firstName
-                  ? `${selectedPandit.user.firstName} ${selectedPandit.user.lastName || ''}`.trim()
-                  : 'Vedic Scholar'}
+                Conducted by:{' '}
+                {selectedPandit?.fullName ||
+                  (selectedPandit?.user?.firstName
+                    ? `Pt. ${selectedPandit.user.firstName} ${selectedPandit.user.lastName || ''}`.trim()
+                    : 'Verified Pandit')}
               </Text>
 
               <View style={styles.divider} />
@@ -889,7 +1007,7 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
               </View>
             </View>
 
-            {/* 3-Tier Puja Kit Selection */}
+            {/* Configured Puja Kit Selection */}
             <View style={styles.card}>
               <View style={styles.kitSectionHeader}>
                 <View style={styles.kitHeaderIconCircle}>
@@ -897,84 +1015,109 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
                 </View>
                 <View style={{ flex: 1, marginLeft: 8 }}>
                   <Text style={styles.kitSectionTitle}>Puja Kit Selection / पूजा सामग्री पर्याय</Text>
-                  <Text style={styles.kitSectionSub}>Choose temple-certified samagri pack or arrange your own</Text>
+                  <Text style={styles.kitSectionSub}>
+                    {configuredKits.length > 0
+                      ? 'Configured kits for this Pooja from database'
+                      : 'Choose temple-certified samagri pack or arrange your own'}
+                  </Text>
                 </View>
               </View>
 
-              {/* Kit Option 1: Without Samagri */}
-              <TouchableOpacity
-                style={[styles.kitOptionCard, selectedKitTier === 'NONE' && styles.kitOptionCardActive]}
-                activeOpacity={0.85}
-                onPress={() => setSelectedKitTier('NONE')}
-              >
-                <View style={styles.kitRadioCircle}>
-                  {selectedKitTier === 'NONE' && <View style={styles.kitRadioDot} />}
-                </View>
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                  <View style={styles.kitTitleRow}>
-                    <Text style={styles.kitOptionTitle}>1. Without Samagri (स्वतःची सामग्री)</Text>
-                    <Text style={styles.kitPriceFree}>₹0 (Free)</Text>
-                  </View>
-                  <Text style={styles.kitOptionDesc}>
-                    Devotee arranges sacred samagri. Pandit ji brings personal puja patra & sankalp jal.
-                  </Text>
-                  <View style={styles.kitMetaRow}>
-                    <Text style={styles.kitMetaText}>Quantity: Self-arranged</Text>
-                    <Text style={styles.kitStatusAvail}>✓ Available</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-
-              {/* Kit Option 2: Basic Puja Kit */}
-              <TouchableOpacity
-                style={[styles.kitOptionCard, selectedKitTier === 'BASIC' && styles.kitOptionCardActive]}
-                activeOpacity={0.85}
-                onPress={() => setSelectedKitTier('BASIC')}
-              >
-                <View style={styles.kitRadioCircle}>
-                  {selectedKitTier === 'BASIC' && <View style={styles.kitRadioDot} />}
-                </View>
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                  <View style={styles.kitTitleRow}>
-                    <Text style={styles.kitOptionTitle}>2. Basic Puja Kit (प्राथमिक किट)</Text>
-                    <Text style={styles.kitPrice}>+ ₹{baseSamagriPrice}</Text>
-                  </View>
-                  <Text style={styles.kitOptionDesc}>
-                    Pure Cow Ghee (250g), Panchamrit, Haldi-Kumkum, Akshat, Janeu, Mauli, Kapoor, Supari, Dhoop, Agarbatti.
-                  </Text>
-                  <View style={styles.kitMetaRow}>
-                    <Text style={styles.kitMetaText}>Included: 21 Sacred Items</Text>
-                    <Text style={styles.kitStatusInStock}>● In Stock (Temple Packed)</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-
-              {/* Kit Option 3: Complete Puja Kit */}
-              <TouchableOpacity
-                style={[styles.kitOptionCard, selectedKitTier === 'COMPLETE' && styles.kitOptionCardActive]}
-                activeOpacity={0.85}
-                onPress={() => setSelectedKitTier('COMPLETE')}
-              >
-                <View style={styles.kitRadioCircle}>
-                  {selectedKitTier === 'COMPLETE' && <View style={styles.kitRadioDot} />}
-                </View>
-                <View style={{ flex: 1, marginLeft: 10 }}>
-                  <View style={styles.kitTitleRow}>
-                    <View style={styles.completeKitTag}>
-                      <Text style={styles.completeKitTagText}>Most Popular • 100% Shuddh</Text>
+              {configuredKits.length > 0 ? (
+                configuredKits.map((kit: any) => {
+                  const active = selectedKitId === kit.id;
+                  const items = Array.isArray(kit.includedItems) ? kit.includedItems : [];
+                  return (
+                    <TouchableOpacity
+                      key={kit.id}
+                      disabled={!kit.isAvailable}
+                      style={[
+                        styles.kitOptionCard,
+                        active && styles.kitOptionCardActive,
+                        !kit.isAvailable && { opacity: 0.5 },
+                      ]}
+                      activeOpacity={0.85}
+                      onPress={() => {
+                        setSelectedKitId(kit.id);
+                        if (kit.kitType) setSelectedKitTier(kit.kitType);
+                      }}
+                    >
+                      <View style={styles.kitRadioCircle}>
+                        {active && <View style={styles.kitRadioDot} />}
+                      </View>
+                      <View style={{ flex: 1, marginLeft: 10 }}>
+                        <View style={styles.kitTitleRow}>
+                          <Text style={styles.kitOptionTitle}>{kit.name}</Text>
+                          <Text style={Number(kit.price) === 0 ? styles.kitPriceFree : styles.kitPrice}>
+                            {Number(kit.price) === 0
+                              ? '₹0 (Free)'
+                              : `+ ₹${Number(kit.price).toLocaleString('en-IN')}`}
+                          </Text>
+                        </View>
+                        {kit.description ? (
+                          <Text style={styles.kitOptionDesc}>{kit.description}</Text>
+                        ) : null}
+                        {items.length > 0 && (
+                          <Text style={styles.kitOptionDesc}>
+                            Includes ({items.length}):{' '}
+                            {items
+                              .map((i: any) =>
+                                typeof i === 'string' ? i : `${i.name}${i.quantity ? ` (${i.quantity})` : ''}`,
+                              )
+                              .join(', ')}
+                          </Text>
+                        )}
+                        <View style={styles.kitMetaRow}>
+                          <Text style={styles.kitMetaText}>Items: {items.length}</Text>
+                          <Text style={kit.isAvailable ? styles.kitStatusAvail : { fontSize: 11, color: '#DC2626', fontWeight: '700' }}>
+                            {kit.isAvailable ? '✓ Available' : 'Unavailable'}
+                          </Text>
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              ) : (
+                <>
+                  <TouchableOpacity
+                    style={[styles.kitOptionCard, selectedKitTier === 'NONE' && styles.kitOptionCardActive]}
+                    activeOpacity={0.85}
+                    onPress={() => setSelectedKitTier('NONE')}
+                  >
+                    <View style={styles.kitRadioCircle}>
+                      {selectedKitTier === 'NONE' && <View style={styles.kitRadioDot} />}
                     </View>
-                    <Text style={styles.kitPrice}>+ ₹{completeSamagriPrice}</Text>
-                  </View>
-                  <Text style={styles.kitOptionTitle}>3. Complete Puja Kit (संपूर्ण वैदिक व हवन किट)</Text>
-                  <Text style={styles.kitOptionDesc}>
-                    54+ Items: Gir Cow Ghee (500g), Navgraha Wood (Samidha), Havan Shakal, Gangajal, Gomutra, Copper Kalash, Sacred Coconut, Dry Fruits, Betel leaves, Sacred Cloth, Navdhanya & Brass Aarti.
-                  </Text>
-                  <View style={styles.kitMetaRow}>
-                    <Text style={styles.kitMetaText}>Included: 54+ Items (Complete Vidhi)</Text>
-                    <Text style={styles.kitStatusInStock}>● Certified Pure</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <View style={styles.kitTitleRow}>
+                        <Text style={styles.kitOptionTitle}>1. Without Samagri</Text>
+                        <Text style={styles.kitPriceFree}>₹0 (Free)</Text>
+                      </View>
+                      <Text style={styles.kitOptionDesc}>
+                        Devotee arranges sacred samagri using the checklist.
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.kitOptionCard, selectedKitTier === 'BASIC' && styles.kitOptionCardActive]}
+                    activeOpacity={0.85}
+                    onPress={() => setSelectedKitTier('BASIC')}
+                  >
+                    <View style={styles.kitRadioCircle}>
+                      {selectedKitTier === 'BASIC' && <View style={styles.kitRadioDot} />}
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <View style={styles.kitTitleRow}>
+                        <Text style={styles.kitOptionTitle}>2. Basic Puja Kit</Text>
+                        <Text style={styles.kitPrice}>+ ₹{baseSamagriPrice}</Text>
+                      </View>
+                      <Text style={styles.kitOptionDesc}>
+                        Essential consecrated samagri packed by DevSutra.
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                </>
+              )}
             </View>
 
             {/* Sacred Coupons & Special Offers Section */}
@@ -1075,17 +1218,13 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
               <View style={styles.ledgerRow}>
                 <Text style={styles.ledgerLabel}>Pandit Dakshina ({selectedPandit?.fullName || 'Verified Priest'})</Text>
                 <Text style={styles.ledgerVal}>
-                  {panditDakshina > basePujaPrice ? `₹${panditDakshina}` : 'Included in Base Charges'}
+                  {panditDakshina > 0 ? `+ ₹${panditDakshina}` : 'Included in Base Charges'}
                 </Text>
               </View>
 
               <View style={styles.ledgerRow}>
                 <Text style={styles.ledgerLabel}>
-                  {selectedKitTier === 'NONE'
-                    ? 'Puja Kit (Without Samagri)'
-                    : selectedKitTier === 'BASIC'
-                    ? 'Basic Puja Kit (21 Items)'
-                    : 'Complete Puja Kit (54+ Sacred Items)'}
+                  {selectedConfiguredKit?.name || backendPricing?.kitName || 'Puja Kit'}
                 </Text>
                 <Text style={styles.ledgerVal}>
                   {kitCost === 0 ? '₹0 (Self arranged)' : `+ ₹${kitCost}`}
@@ -1094,21 +1233,23 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
 
               <View style={styles.ledgerRow}>
                 <Text style={styles.ledgerLabel}>Travel & Transportation ({city})</Text>
-                <Text style={[styles.ledgerVal, { color: '#166534' }]}>INCLUDED / FREE</Text>
+                <Text style={[styles.ledgerVal, travelCharges === 0 && { color: '#166534' }]}>
+                  {travelCharges > 0 ? `+ ₹${travelCharges}` : 'INCLUDED (₹0)'}
+                </Text>
               </View>
 
               <View style={styles.ledgerRow}>
-                <Text style={styles.ledgerLabel}>Platform Convenience Fee</Text>
-                <Text style={[styles.ledgerVal, { color: '#166534' }]}>WAIVED (₹0)</Text>
+                <Text style={styles.ledgerLabel}>Other / Platform Seva Charges</Text>
+                <Text style={styles.ledgerVal}>+ ₹{otherCharges}</Text>
               </View>
 
-              {discountAmount > 0 && (
+              {effectiveDiscount > 0 && (
                 <View style={styles.ledgerRow}>
                   <Text style={[styles.ledgerLabel, { color: '#166534', fontWeight: '700' }]}>
                     Festive Coupon Discount ({appliedCoupon?.code})
                   </Text>
                   <Text style={[styles.ledgerVal, { color: '#166534', fontWeight: '700' }]}>
-                    - ₹{discountAmount}
+                    - ₹{effectiveDiscount}
                   </Text>
                 </View>
               )}
@@ -1785,13 +1926,18 @@ const styles = StyleSheet.create({
   ledgerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'flex-start',
     marginBottom: 8,
   },
   ledgerLabel: {
+    flex: 1,
+    marginRight: 10,
     fontSize: 13,
     color: colors.textSecondary,
   },
   ledgerVal: {
+    flexShrink: 0,
+    textAlign: 'right',
     fontSize: 13,
     fontWeight: '700',
     color: colors.textPrimary,
