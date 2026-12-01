@@ -86,6 +86,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
   const [showYearlyHoroscopeModal, setShowYearlyHoroscopeModal] = useState(false);
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [upcomingBooking, setUpcomingBooking] = useState<Booking | null>(null);
+  const [homeActivePujaCategory, setHomeActivePujaCategory] = useState<string>('Home Pooja');
 
   const [reviewsList, setReviewsList] = useState([
     {
@@ -452,7 +453,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
             <TouchableOpacity
               style={[styles.mainServiceGridCard, { borderColor: '#FECACA' }]}
               activeOpacity={0.85}
-              onPress={() => onNavigateCategory('Regular Puja')}
+              onPress={() => onNavigateCategory('All Pujas')}
             >
               <View style={[styles.mainServiceIconBox, { backgroundColor: '#FEF2F2' }]}>
                 <Ionicons name="flame" size={24} color="#DC2626" />
@@ -504,6 +505,97 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
               <Ionicons name="chevron-forward" size={16} color="#FFFFFF" />
             </View>
           </TouchableOpacity>
+        </View>
+
+        {/* ============================================================= */}
+        {/* POOJA ON DEMAND - CATEGORIES & EXACT SERVICE CHARGES */}
+        {/* ============================================================= */}
+        <View style={styles.poojaOnDemandSection}>
+          <View style={styles.poojaSectionHeader}>
+            <View style={{ flex: 1 }}>
+              <View style={styles.poojaSectionBadge}>
+                <Ionicons name="flame" size={12} color="#DC2626" />
+                <Text style={styles.poojaSectionBadgeText}>Pooja On Demand • 51 Services</Text>
+              </View>
+              <Text style={styles.poojaSectionTitle}>Puja Services & Charges (पूजा व शास्त्रोक्त शुल्क)</Text>
+              <Text style={styles.poojaSectionSubtitle}>शास्रसंमत वैदिक पूजा, प्रमाणित पुरोहित व १००% शुद्ध सामग्री</Text>
+            </View>
+            <TouchableOpacity onPress={() => onNavigateCategory(homeActivePujaCategory)}>
+              <Text style={styles.poojaViewAllText}>सर्व पहा &gt;</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* 5 Category Selector Pills */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.poojaCategoryPillsScroll}
+          >
+            {[
+              { id: 'Home Pooja', name: 'Home Pooja (गृहप्रवेश/शांती)' },
+              { id: 'Dosha Nivaran', name: 'Dosha Nivaran (दोष निवारण)' },
+              { id: 'Vivah & Sanskar', name: 'Vivah & Sanskar (विवाह/संस्कार)' },
+              { id: 'Havan & Special Pooja', name: 'Havan & Special (हवन पूजा)' },
+              { id: 'Festival & Daily Pooja', name: 'Festival & Daily (सण/नित्य)' },
+            ].map((cat) => {
+              const isActive = homeActivePujaCategory === cat.id;
+              return (
+                <TouchableOpacity
+                  key={cat.id}
+                  style={[styles.poojaCategoryPill, isActive && styles.poojaCategoryPillActive]}
+                  onPress={() => setHomeActivePujaCategory(cat.id)}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[
+                      styles.poojaCategoryPillText,
+                      isActive && styles.poojaCategoryPillTextActive,
+                    ]}
+                  >
+                    {cat.name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {/* Pujas List for Active Category */}
+          <View style={styles.poojaServicesList}>
+            {MASTER_PUJAS.filter(
+              (p) => p.category?.name?.toLowerCase() === homeActivePujaCategory.toLowerCase()
+            ).map((item) => (
+              <View key={item.id} style={styles.poojaServiceRow}>
+                <View style={styles.poojaServiceInfo}>
+                  <Text style={styles.poojaServiceTitle}>{item.title}</Text>
+                  <Text style={styles.poojaServiceDesc} numberOfLines={2}>
+                    {item.description}
+                  </Text>
+                  <View style={styles.poojaServiceMetaRow}>
+                    <View style={styles.poojaDurationBadge}>
+                      <Ionicons name="time-outline" size={11} color="#B45309" />
+                      <Text style={styles.poojaDurationText}>{item.durationMinutes} mins</Text>
+                    </View>
+                    <Text style={styles.poojaSamagriNote}>सामग्री किट पर्याय उपलब्ध</Text>
+                  </View>
+                </View>
+
+                <View style={styles.poojaServiceActionCol}>
+                  <Text style={styles.poojaServicePrice}>
+                    ₹{Number(item.basePrice).toLocaleString('en-IN')}
+                  </Text>
+                  <Text style={styles.poojaServicePriceLabel}>Starting Dakshina</Text>
+                  <TouchableOpacity
+                    style={styles.poojaBookBtn}
+                    activeOpacity={0.85}
+                    onPress={() => onNavigatePujaDetail(item)}
+                  >
+                    <Text style={styles.poojaBookBtnText}>Book Now</Text>
+                    <Ionicons name="arrow-forward" size={12} color="#FFFFFF" />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))}
+          </View>
         </View>
 
         {/* Trust Highlights Strip (Matching Website Exactly) */}
@@ -930,57 +1022,38 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
         )}
 
         {/* Quick Category Chips - Dynamic from PostgreSQL */}
-        <View style={styles.categoryChipsRow}>
-          {liveCategories.length > 0 ? (
-            liveCategories.slice(0, 3).map((cat, idx) => (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.categoryChipsScroll}
+        >
+          {liveCategories.map((cat, idx) => {
+            const iconName =
+              idx === 0
+                ? 'home-outline'
+                : idx === 1
+                ? 'shield-checkmark-outline'
+                : idx === 2
+                ? 'heart-outline'
+                : idx === 3
+                ? 'flame-outline'
+                : 'sparkles-outline';
+
+            return (
               <TouchableOpacity
                 key={cat.id || idx}
                 style={styles.categoryChip}
                 activeOpacity={0.8}
-                onPress={() => onNavigateCategory(cat.name || cat.title || 'Regular Puja')}
+                onPress={() => onNavigateCategory(cat.name || cat.title || 'Home Pooja')}
               >
-                <Ionicons
-                  name={idx === 0 ? 'home-outline' : idx === 1 ? 'sparkles-outline' : 'flame-outline'}
-                  size={22}
-                  color={colors.primary}
-                />
-                <Text style={styles.categoryChipText} numberOfLines={1}>{cat.name || cat.title}</Text>
+                <Ionicons name={iconName} size={22} color={colors.primary} />
+                <Text style={styles.categoryChipText} numberOfLines={1}>
+                  {cat.name || cat.title}
+                </Text>
               </TouchableOpacity>
-            ))
-          ) : (
-            <>
-              {/* 1. Regular Puja */}
-              <TouchableOpacity
-                style={styles.categoryChip}
-                activeOpacity={0.8}
-                onPress={() => onNavigateCategory('Regular Puja')}
-              >
-                <Ionicons name="home-outline" size={22} color={colors.primary} />
-                <Text style={styles.categoryChipText}>Regular Puja</Text>
-              </TouchableOpacity>
-
-              {/* 2. Festive Puja */}
-              <TouchableOpacity
-                style={styles.categoryChip}
-                activeOpacity={0.8}
-                onPress={() => onNavigateCategory('Festive Puja')}
-              >
-                <Ionicons name="sparkles-outline" size={22} color={colors.primary} />
-                <Text style={styles.categoryChipText}>Festive Puja</Text>
-              </TouchableOpacity>
-
-              {/* 3. All Hawan */}
-              <TouchableOpacity
-                style={styles.categoryChip}
-                activeOpacity={0.8}
-                onPress={() => onNavigateCategory('All Hawan')}
-              >
-                <Ionicons name="flame-outline" size={22} color={colors.primary} />
-                <Text style={styles.categoryChipText}>All Hawan</Text>
-              </TouchableOpacity>
-            </>
-          )}
-        </View>
+            );
+          })}
+        </ScrollView>
 
         {/* This Month's Trending Pujas - Dynamic from PostgreSQL */}
         <View style={styles.sectionHeaderRow}>
@@ -996,16 +1069,19 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.trendingScroll}
         >
-          {liveTrendingPujas.length > 0 ? (
-            liveTrendingPujas.slice(0, 6).map((puja: any) => {
+          {(liveTrendingPujas && liveTrendingPujas.length > 0 ? liveTrendingPujas : MASTER_PUJAS)
+            .slice(0, 16)
+            .map((puja: any) => {
               const pujaObj: Puja = {
                 id: puja.id,
-                categoryId: puja.categoryId || puja.category?.id || 'regular',
-                title: puja.title,
+                categoryId: puja.categoryId || puja.category?.id || 'cat-home-pooja',
+                title: puja.title || puja.name,
                 slug: puja.slug || puja.id,
                 description: puja.description || '',
-                basePrice: Number(puja.basePrice) || 2100,
+                basePrice: Number(puja.basePrice || puja.price) || 2100,
                 durationMinutes: puja.durationMinutes || 120,
+                imageUrl: puja.imageUrl,
+                category: puja.category || { id: 'c', name: 'Home Pooja', slug: 'home-pooja' },
               };
 
               return (
@@ -1027,49 +1103,21 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                   </View>
 
                   <View style={styles.trendingCardContent}>
-                    <Text style={styles.trendingCategory}>{puja.category?.name || 'Vedic Ceremony'}</Text>
+                    <Text style={styles.trendingCategory}>
+                      {puja.category?.name || 'Vedic Pooja'}
+                    </Text>
                     <Text style={styles.trendingTitle} numberOfLines={1}>
-                      {puja.title}
+                      {puja.title || puja.name}
                     </Text>
                     <View style={styles.trendingPriceRow}>
-                      <Text style={styles.trendingCurrentPrice}>₹{puja.basePrice}/-</Text>
+                      <Text style={styles.trendingCurrentPrice}>
+                        ₹{Number(puja.basePrice || puja.price).toLocaleString('en-IN')}/-
+                      </Text>
                     </View>
                   </View>
                 </TouchableOpacity>
               );
-            })
-          ) : (
-            SPEEDY_PUJA_CATALOG.slice(0, 5).map((puja) => (
-              <TouchableOpacity
-                key={puja.id}
-                style={styles.trendingCard}
-                activeOpacity={0.85}
-                onPress={() => handlePujaCardPress(puja)}
-              >
-                <View style={styles.trendingImageContainer}>
-                  <Image source={puja.image} style={styles.trendingImage} resizeMode="cover" />
-                  {puja.discount && (
-                    <View style={styles.trendingDiscountBadge}>
-                      <Text style={styles.trendingDiscountText}>{puja.discount}</Text>
-                    </View>
-                  )}
-                </View>
-
-                <View style={styles.trendingCardContent}>
-                  <Text style={styles.trendingCategory}>{puja.category}</Text>
-                  <Text style={styles.trendingTitle} numberOfLines={1}>
-                    {puja.name}
-                  </Text>
-                  <View style={styles.trendingPriceRow}>
-                    <Text style={styles.trendingCurrentPrice}>{puja.price}/-</Text>
-                    {puja.originalPrice > puja.price && (
-                      <Text style={styles.trendingOriginalPrice}>{puja.originalPrice}/-</Text>
-                    )}
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))
-          )}
+            })}
         </ScrollView>
 
         {/* Puja Mudra Balance Reminder Banner */}
@@ -1635,21 +1683,22 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 1,
   },
-  categoryChipsRow: {
-    flexDirection: 'row',
+  categoryChipsScroll: {
     paddingHorizontal: 16,
-    justifyContent: 'space-between',
     marginBottom: 20,
     gap: 10,
   },
   categoryChip: {
-    flex: 1,
+    minWidth: 105,
     backgroundColor: '#F5EBE1', // Soft beige matching screenshot
-    borderRadius: 10,
-    paddingVertical: 14,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
+    borderWidth: 1,
+    borderColor: '#EFE3D3',
   },
   categoryChipText: {
     fontSize: 11.5,
@@ -1657,6 +1706,170 @@ const styles = StyleSheet.create({
     color: colors.primary,
     textAlign: 'center',
   },
+
+  // Pooja On Demand Section Styles
+  poojaOnDemandSection: {
+    backgroundColor: '#FFFFFF',
+    marginHorizontal: 16,
+    marginBottom: 20,
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#F3E5D4',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  poojaSectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 12,
+  },
+  poojaSectionBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF2F2',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 12,
+    alignSelf: 'flex-start',
+    borderWidth: 0.5,
+    borderColor: '#FECACA',
+    marginBottom: 4,
+  },
+  poojaSectionBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#B91C1C',
+  },
+  poojaSectionTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  poojaSectionSubtitle: {
+    fontSize: 11,
+    color: '#7C6B5E',
+    marginTop: 2,
+  },
+  poojaViewAllText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+    paddingVertical: 4,
+  },
+  poojaCategoryPillsScroll: {
+    gap: 8,
+    paddingVertical: 4,
+    marginBottom: 12,
+  },
+  poojaCategoryPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: '#FAF5EE',
+    borderWidth: 1,
+    borderColor: '#EFE3D3',
+  },
+  poojaCategoryPillActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  poojaCategoryPillText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#6B584E',
+  },
+  poojaCategoryPillTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  poojaServicesList: {
+    gap: 10,
+  },
+  poojaServiceRow: {
+    flexDirection: 'row',
+    backgroundColor: '#FCFAF7',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#F0E6D8',
+    justifyContent: 'space-between',
+  },
+  poojaServiceInfo: {
+    flex: 1,
+    paddingRight: 10,
+  },
+  poojaServiceTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#26201E',
+  },
+  poojaServiceDesc: {
+    fontSize: 11,
+    color: '#6E5D52',
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  poojaServiceMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+  },
+  poojaDurationBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  poojaDurationText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#92400E',
+  },
+  poojaSamagriNote: {
+    fontSize: 10,
+    color: '#15803D',
+    fontWeight: '600',
+  },
+  poojaServiceActionCol: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    minWidth: 90,
+  },
+  poojaServicePrice: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  poojaServicePriceLabel: {
+    fontSize: 9,
+    color: '#8A7A70',
+    marginBottom: 6,
+  },
+  poojaBookBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  poojaBookBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+
   sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',

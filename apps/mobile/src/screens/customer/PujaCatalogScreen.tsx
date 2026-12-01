@@ -87,6 +87,12 @@ export const PujaCatalogScreen: React.FC<PujaCatalogScreenProps> = ({
     loadCatalogData();
   }, []);
 
+  useEffect(() => {
+    if (initialCategory) {
+      setSelectedCategory(initialCategory);
+    }
+  }, [initialCategory]);
+
   // Filter pujas based on selected category & search query
   const filteredPujas = pujas.filter((item) => {
     const titleMatch = (item.title || '').toLowerCase().includes(searchQuery.toLowerCase());

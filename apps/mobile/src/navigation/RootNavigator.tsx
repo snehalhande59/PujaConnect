@@ -86,6 +86,7 @@ export const RootNavigator: React.FC = () => {
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showKundaliModal, setShowKundaliModal] = useState(false);
   const [showDailyHoroscopeModal, setShowDailyHoroscopeModal] = useState(false);
+  const [selectedPujaCategory, setSelectedPujaCategory] = useState<string>('All Pujas');
 
   // Customer Profile Registration Stepper (Post-OTP)
   const [registrationStep, setRegistrationStep] = useState<'none' | 'personal' | 'address'>('none');
@@ -514,7 +515,10 @@ export const RootNavigator: React.FC = () => {
                 setCustomerDetailView({ type: 'pandit_detail', pandit: p })
               }
               onNavigateFindPandits={() => setCustomerDetailView({ type: 'pandit_list' })}
-              onNavigateCategory={(cat) => setCustomerTab('puja')}
+              onNavigateCategory={(cat) => {
+                setSelectedPujaCategory(cat || 'All Pujas');
+                setCustomerTab('puja');
+              }}
               onNavigateStore={() => setCustomerDetailView({ type: 'store' })}
               onNavigateCart={() => setCustomerDetailView({ type: 'cart' })}
               onNavigateExplore={() => setCustomerDetailView({ type: 'pandit_list' })}
@@ -543,6 +547,7 @@ export const RootNavigator: React.FC = () => {
               onOpenNotifications={() => setCustomerDetailView({ type: 'notification' })}
               onSelectCity={() => setShowCityModal(true)}
               selectedCity={selectedCity}
+              initialCategory={selectedPujaCategory}
               onSelectPuja={(p) => setCustomerDetailView({ type: 'puja_detail', puja: p })}
             />
           )}
