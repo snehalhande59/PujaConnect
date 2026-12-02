@@ -20,6 +20,7 @@ import { Puja, PanditProfile, Booking } from '../types';
 import { WelcomeScreen } from '../screens/auth/WelcomeScreen';
 import { CustomerLoginScreen } from '../screens/auth/CustomerLoginScreen';
 import { CustomerPersonalDetailsScreen } from '../screens/auth/CustomerPersonalDetailsScreen';
+import { requestAndScheduleDailyHoroscope } from '../utils/notifications';
 import { CustomerAddressDetailsScreen } from '../screens/auth/CustomerAddressDetailsScreen';
 import { CustomerRegisterScreen } from '../screens/auth/CustomerRegisterScreen';
 import { PanditLoginScreen } from '../screens/auth/PanditLoginScreen';
@@ -150,6 +151,7 @@ export const RootNavigator: React.FC = () => {
       };
 
       checkCompleteness();
+      requestAndScheduleDailyHoroscope().catch(() => {});
     } else {
       setRegistrationStep('none');
     }
