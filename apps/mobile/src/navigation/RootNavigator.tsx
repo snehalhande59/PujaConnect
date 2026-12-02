@@ -368,7 +368,17 @@ export const RootNavigator: React.FC = () => {
       return (
         <KundaliMatchingScreen
           onBack={() => setCustomerDetailView({ type: 'none' })}
-          onBookPuja={() => {
+          onBookPuja={async () => {
+            try {
+              const pujas = await api.getPujas();
+              const matched =
+                pujas.find((p: any) => /mangal|navagraha|shanti|ganesh/i.test(p.title || '')) ||
+                pujas[0];
+              if (matched) {
+                setCustomerDetailView({ type: 'puja_detail', puja: matched });
+                return;
+              }
+            } catch {}
             setCustomerDetailView({ type: 'none' });
             setCustomerTab('puja');
           }}
@@ -380,7 +390,17 @@ export const RootNavigator: React.FC = () => {
       return (
         <PalmReadingScreen
           onBack={() => setCustomerDetailView({ type: 'none' })}
-          onBookPuja={() => {
+          onBookPuja={async () => {
+            try {
+              const pujas = await api.getPujas();
+              const matched =
+                pujas.find((p: any) => /navagraha|rudrabhishek|ganesh|shanti/i.test(p.title || '')) ||
+                pujas[0];
+              if (matched) {
+                setCustomerDetailView({ type: 'puja_detail', puja: matched });
+                return;
+              }
+            } catch {}
             setCustomerDetailView({ type: 'none' });
             setCustomerTab('puja');
           }}
