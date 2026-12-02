@@ -100,30 +100,30 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
   const [reviewsList, setReviewsList] = useState([
     {
       id: 'rev-1',
-      name: 'à¤°à¤¾à¤¹à¥à¤² à¤¦à¥‡à¤¶à¤®à¥à¤–',
-      city: 'à¤•à¥‹à¤¥à¤°à¥‚à¤¡, à¤ªà¥à¤£à¥‡',
+      name: 'राहुल देशमुख',
+      city: 'कोथरूड, पुणे',
       rating: 5,
-      date: 'à¥§à¥¬ à¤¨à¥‹à¤µà¥à¤¹à¥‡à¤‚à¤¬à¤° à¥¨à¥¦à¥¨à¥¬',
-      puja: 'à¤—à¥ƒà¤¹à¤ªà¥à¤°à¤µà¥‡à¤¶ à¤µ à¤µà¤¾à¤¸à¥à¤¤à¥ à¤¶à¤¾à¤‚à¤¤à¥€',
-      comment: 'à¤—à¥ƒà¤¹à¤ªà¥à¤°à¤µà¥‡à¤¶ à¤µ à¤µà¤¾à¤¸à¥à¤¤à¥ à¤¶à¤¾à¤‚à¤¤à¥€ à¤…à¤¤à¤¿à¤¶à¤¯ à¤¶à¤¾à¤¸à¥à¤¤à¥à¤°à¥‹à¤•à¥à¤¤ à¤ªà¤¦à¥à¤§à¤¤à¥€à¤¨à¥‡ à¤à¤¾à¤²à¥€. à¤—à¥à¤°à¥à¤œà¥€ à¤µà¥‡à¤³à¥‡à¤µà¤° à¤†à¤²à¥‡ à¤µ à¤¸à¤°à¥à¤µ à¤ªà¥‚à¤œà¤¾ à¤¸à¤¾à¤®à¤—à¥à¤°à¥€ à¥§à¥¦à¥¦% à¤¶à¥à¤¦à¥à¤§ à¤¹à¥‹à¤¤à¥€.',
+      date: '१६ नोव्हेंबर २०२६',
+      puja: 'गृहप्रवेश व वास्तु शांती',
+      comment: 'गृहप्रवेश व वास्तु शांती अतिशय शास्त्रोक्त पद्धतीने झाली. गुरुजी वेळेवर आले व सर्व पूजा सामग्री १००% शुद्ध होती.',
     },
     {
       id: 'rev-2',
-      name: 'à¤¸à¥à¤¨à¥‡à¤¹à¤¾ à¤•à¥à¤²à¤•à¤°à¥à¤£à¥€',
-      city: 'à¤ à¤¾à¤£à¥‡, à¤®à¥à¤‚à¤¬à¤ˆ',
+      name: 'स्नेहा कुलकर्णी',
+      city: 'ठाणे, मुंबई',
       rating: 5,
-      date: 'à¥§à¥¨ à¤¨à¥‹à¤µà¥à¤¹à¥‡à¤‚à¤¬à¤° à¥¨à¥¦à¥¨à¥¬',
-      puja: 'à¤¸à¤¤à¥à¤¯à¤¨à¤¾à¤°à¤¾à¤¯à¤£ à¤®à¤¹à¤¾à¤ªà¥‚à¤œà¤¾',
-      comment: 'à¤¸à¤¤à¥à¤¯à¤¨à¤¾à¤°à¤¾à¤¯à¤£ à¤ªà¥‚à¤œà¥‡à¤šà¥€ à¤•à¤¥à¤¾ à¤µ à¤…à¤­à¤¿à¤·à¥‡à¤• à¤–à¥‚à¤ª à¤ªà¥à¤°à¤¸à¤¨à¥à¤¨ à¤µà¤¾à¤¤à¤¾à¤µà¤°à¤£à¤¾à¤¤ à¤ªà¤¾à¤° à¤ªà¤¡à¤²à¤¾. à¤¶à¥€à¤°à¤¾ à¤®à¤¹à¤¾à¤ªà¥à¤°à¤¸à¤¾à¤¦ à¤µ à¤®à¤¾à¤‚à¤¡à¤£à¥€ à¤…à¤¤à¤¿à¤¶à¤¯ à¤¸à¥à¤‚à¤¦à¤° à¤¹à¥‹à¤¤à¥€.',
+      date: '१२ नोव्हेंबर २०२६',
+      puja: 'सत्यनारायण महापूजा',
+      comment: 'सत्यनारायण पूजेची कथा व अभिषेक खूप प्रसन्न वातावरणात पार पडला. शीरा महाप्रसाद व मांडणी अतिशय सुंदर होती.',
     },
     {
       id: 'rev-3',
-      name: 'à¤®à¤¹à¥‡à¤¶ à¤œà¥‹à¤¶à¥€',
-      city: 'à¤—à¤‚à¤—à¤¾à¤ªà¥‚à¤° à¤°à¥‹à¤¡, à¤¨à¤¾à¤¶à¤¿à¤•',
+      name: 'महेश जोशी',
+      city: 'गंगापूर रोड, नाशिक',
       rating: 5,
-      date: 'à¥¦à¥® à¤¨à¥‹à¤µà¥à¤¹à¥‡à¤‚à¤¬à¤° à¥¨à¥¦à¥¨à¥¬',
-      puja: 'à¤°à¥à¤¦à¥à¤°à¤¾à¤­à¤¿à¤·à¥‡à¤• à¤µ à¤®à¤¹à¤¾à¤®à¥ƒà¤¤à¥à¤¯à¥à¤‚à¤œà¤¯',
-      comment: 'à¤°à¥à¤¦à¥à¤°à¤¾à¤­à¤¿à¤·à¥‡à¤• à¤µà¤¿à¤§à¥€ à¤–à¥‚à¤ª à¤­à¤•à¥à¤¤à¤¿à¤®à¤¯ à¤à¤¾à¤²à¤¾. à¤—à¥à¤°à¥à¤œà¥€à¤‚à¤šà¥‡ à¤¸à¤‚à¤¸à¥à¤•à¥ƒà¤¤ à¤®à¤‚à¤¤à¥à¤°à¥‹à¤šà¥à¤šà¤¾à¤° à¤…à¤¤à¤¿à¤¶à¤¯ à¤¸à¥à¤ªà¤·à¥à¤Ÿ à¤µ à¤ªà¥à¤°à¤­à¤¾à¤µà¥€ à¤¹à¥‹à¤¤à¥‡. DevSutra à¤šà¥€ à¤¸à¥‡à¤µà¤¾ à¤‰à¤¤à¥à¤¤à¤® à¤†à¤¹à¥‡.',
+      date: '०८ नोव्हेंबर २०२६',
+      puja: 'रुद्राभिषेक व महामृत्युंजय',
+      comment: 'रुद्राभिषेक विधी खूप भक्तिमय झाला. गुरुजींचे संस्कृत मंत्रोच्चार अतिशय स्पष्ट व प्रभावी होते. DevSutra ची सेवा उत्तम आहे.',
     },
   ]);
 
@@ -233,19 +233,19 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
   const [bookingDate, setBookingDate] = useState('19 Nov 2026');
 
   const openWhatsAppCoordinator = () => {
-    const msg = encodeURIComponent(`à¤¨à¤®à¤¸à¥à¤•à¤¾à¤°! à¤®à¤²à¤¾ ${selectedCity} à¤®à¤§à¥à¤¯à¥‡ ${bookingService} à¤¸à¤¾à¤ à¥€ à¤ªà¥à¤°à¥‹à¤¹à¤¿à¤¤ à¤¬à¥à¤• à¤•à¤°à¤¾à¤¯à¤šà¥‡ à¤†à¤¹à¥‡à¤¤.`);
+    const msg = encodeURIComponent(`नमस्कार! मला ${selectedCity} मध्ये ${bookingService} साठी पुरोहित बुक करायचे आहेत.`);
     Linking.openURL(`https://wa.me/919822012345?text=${msg}`).catch(() => {
-      Alert.alert('WhatsApp', 'à¤•à¥ƒà¤ªà¤¯à¤¾ à¤¥à¥‡à¤Ÿ à¤¸à¤‚à¤ªà¤°à¥à¤• à¤¸à¤¾à¤§à¤¾: +91 98220 12345');
+      Alert.alert('WhatsApp', 'कृपया थेट संपर्क साधा: +91 98220 12345');
     });
   };
 
   const handleBookIn30Min = () => {
     Alert.alert(
-      'âš¡ Book in 30 Min (à¤¤à¤¾à¤¤à¤¡à¥€à¤¨à¥‡ à¤ªà¥à¤°à¥‹à¤¹à¤¿à¤¤ à¤¸à¥‡à¤µà¤¾)',
-      `${selectedCity} à¤®à¤§à¥€à¤² à¤œà¤µà¤³à¤šà¥‡ à¤ªà¥à¤°à¤®à¤¾à¤£à¤¿à¤¤ à¤µà¥ˆà¤¦à¤¿à¤• à¤ªà¥à¤°à¥‹à¤¹à¤¿à¤¤ à¥©à¥¦ à¤®à¤¿à¤¨à¤¿à¤Ÿà¤¾à¤‚à¤¤ à¤†à¤ªà¤²à¥à¤¯à¤¾ à¤ªà¤¤à¥à¤¤à¥à¤¯à¤¾à¤µà¤° à¤ªà¥‹à¤¹à¥‹à¤šà¥‚ à¤¶à¤•à¤¤à¤¾à¤¤. à¤¤à¥à¤µà¤°à¤¿à¤¤ à¤ªà¥‚à¤œà¤¾ à¤¸à¥à¤°à¥‚ à¤•à¤°à¤¾?`,
+      '⚡ Book in 30 Min (तातडीने पुरोहित सेवा)',
+      `${selectedCity} मधील जवळचे प्रमाणित वैदिक पुरोहित ३० मिनिटांत आपल्या पत्त्यावर पोहोचू शकतात. त्वरित पूजा सुरू करा?`,
       [
-        { text: 'à¤°à¤¦à¥à¤¦ à¤•à¤°à¤¾', style: 'cancel' },
-        { text: 'à¤¤à¤¾à¤¤à¤¡à¥€à¤¨à¥‡ à¤¬à¥à¤• à¤•à¤°à¤¾', onPress: onNavigateExplore },
+        { text: 'रद्द करा', style: 'cancel' },
+        { text: 'तातडीने बुक करा', onPress: onNavigateExplore },
       ]
     );
   };
@@ -436,132 +436,6 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
         </View>
 
         {/* ============================================================= */}
-        {/* POOJA ON DEMAND - CATEGORIES & EXACT SERVICE CHARGES */}
-        {/* ============================================================= */}
-        <View style={styles.poojaOnDemandSection}>
-          <View style={styles.poojaSectionHeader}>
-            <View style={{ flex: 1 }}>
-              <View style={styles.poojaSectionBadge}>
-                <Ionicons name="flame" size={12} color="#DC2626" />
-                <Text style={styles.poojaSectionBadgeText}>Pooja On Demand â€¢ 51 Services</Text>
-              </View>
-              <Text style={styles.poojaSectionTitle}>{t('catalog_title')}</Text>
-              <Text style={styles.poojaSectionSubtitle}>{t('home_core_sub')}</Text>
-            </View>
-            <TouchableOpacity onPress={() => onNavigateCategory(homeActivePujaCategory)}>
-              <Text style={styles.poojaViewAllText}>{t('home_cats_see_all')} &gt;</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* 5 Category Selector Pills */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.poojaCategoryPillsScroll}
-          >
-            {[
-              { id: 'Home Pooja', name: 'Home Pooja (à¤—à¥ƒà¤¹à¤ªà¥à¤°à¤µà¥‡à¤¶/à¤¶à¤¾à¤‚à¤¤à¥€)' },
-              { id: 'Dosha Nivaran', name: 'Dosha Nivaran (à¤¦à¥‹à¤· à¤¨à¤¿à¤µà¤¾à¤°à¤£)' },
-              { id: 'Vivah & Sanskar', name: 'Vivah & Sanskar (à¤µà¤¿à¤µà¤¾à¤¹/à¤¸à¤‚à¤¸à¥à¤•à¤¾à¤°)' },
-              { id: 'Havan & Special Pooja', name: 'Havan & Special (à¤¹à¤µà¤¨ à¤ªà¥‚à¤œà¤¾)' },
-              { id: 'Festival & Daily Pooja', name: 'Festival & Daily (à¤¸à¤£/à¤¨à¤¿à¤¤à¥à¤¯)' },
-            ].map((cat) => {
-              const isActive = homeActivePujaCategory === cat.id;
-              return (
-                <TouchableOpacity
-                  key={cat.id}
-                  style={[styles.poojaCategoryPill, isActive && styles.poojaCategoryPillActive]}
-                  onPress={() => setHomeActivePujaCategory(cat.id)}
-                  activeOpacity={0.8}
-                >
-                  <Text
-                    style={[
-                      styles.poojaCategoryPillText,
-                      isActive && styles.poojaCategoryPillTextActive,
-                    ]}
-                  >
-                    {cat.name}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-
-          {/* Pujas List for Active Category */}
-          <View style={styles.poojaServicesList}>
-            {MASTER_PUJAS.filter(
-              (p) => p.category?.name?.toLowerCase() === homeActivePujaCategory.toLowerCase()
-            ).map((item) => (
-              <View key={item.id} style={styles.poojaServiceRow}>
-                <View style={styles.poojaServiceInfo}>
-                  <Text style={styles.poojaServiceTitle}>{item.title}</Text>
-                  <Text style={styles.poojaServiceDesc} numberOfLines={2}>
-                    {item.description}
-                  </Text>
-                  <View style={styles.poojaServiceMetaRow}>
-                    <View style={styles.poojaDurationBadge}>
-                      <Ionicons name="time-outline" size={11} color="#B45309" />
-                      <Text style={styles.poojaDurationText}>{item.durationMinutes} mins</Text>
-                    </View>
-                    <Text style={styles.poojaSamagriNote}>à¤¸à¤¾à¤®à¤—à¥à¤°à¥€ à¤•à¤¿à¤Ÿ à¤ªà¤°à¥à¤¯à¤¾à¤¯ à¤‰à¤ªà¤²à¤¬à¥à¤§</Text>
-                  </View>
-                </View>
-
-                <View style={styles.poojaServiceActionCol}>
-                  <Text style={styles.poojaServicePrice}>
-                    â‚¹{Number(item.basePrice).toLocaleString('en-IN')}
-                  </Text>
-                  <Text style={styles.poojaServicePriceLabel}>Starting Dakshina</Text>
-                  <TouchableOpacity
-                    style={styles.poojaBookBtn}
-                    activeOpacity={0.85}
-                    onPress={() => onNavigatePujaDetail(item)}
-                  >
-                    <Text style={styles.poojaBookBtnText}>{t('common_book_now')}</Text>
-                    <Ionicons name="arrow-forward" size={12} color="#FFFFFF" />
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ))}
-          </View>
-        </View>
-
-        {/* Trust Highlights Strip (Matching Website Exactly) */}
-        <View style={styles.trustHighlightsStrip}>
-          <View style={styles.trustItem}>
-            <Ionicons name="shield-checkmark" size={18} color="#C49A45" />
-            <View style={styles.trustItemTextCol}>
-              <Text style={styles.trustItemTitle}>Gurukul Verified</Text>
-              <Text style={styles.trustItemSub}>100% Checked</Text>
-            </View>
-          </View>
-
-          <View style={styles.trustItem}>
-            <Ionicons name="flame" size={18} color={colors.secondary} />
-            <View style={styles.trustItemTextCol}>
-              <Text style={styles.trustItemTitle}>Pure Vedic Vidhi</Text>
-              <Text style={styles.trustItemSub}>Shastric Mantras</Text>
-            </View>
-          </View>
-
-          <View style={styles.trustItem}>
-            <Ionicons name="bag-check" size={18} color="#C49A45" />
-            <View style={styles.trustItemTextCol}>
-              <Text style={styles.trustItemTitle}>Temple Samagri</Text>
-              <Text style={styles.trustItemSub}>100% Pure</Text>
-            </View>
-          </View>
-
-          <View style={styles.trustItem}>
-            <Ionicons name="heart-circle" size={18} color={colors.secondary} />
-            <View style={styles.trustItemTextCol}>
-              <Text style={styles.trustItemTitle}>Clear Dakshina</Text>
-              <Text style={styles.trustItemSub}>No Hidden Fees</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* ------------------------------------------------------------- */}
         {/* EXACT REFERENCE IMAGE 2: SMART LOCATION & BOOKING BAR */}
         {/* ------------------------------------------------------------- */}
         <View style={styles.smartBookingBox}>
@@ -581,7 +455,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                 <Ionicons name="navigate-outline" size={15} color="#9A3412" style={{ marginRight: 4 }} />
                 <Text style={styles.smartInputVal} numberOfLines={1}>{selectedCity}, MH</Text>
               </View>
-              <Text style={styles.smartInputHelper}>ðŸ“ Use Current Location</Text>
+              <Text style={styles.smartInputHelper}>📍 Use Current Location</Text>
             </TouchableOpacity>
 
             {/* 2. Service Selector */}
@@ -659,7 +533,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
             <View style={styles.offersHeaderRow}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Ionicons name="gift" size={16} color="#D97706" />
-                <Text style={styles.offersSectionTitle}>Festive Offers & Coupons (à¤µà¤¿à¤¶à¥‡à¤· à¤¸à¤µà¤²à¤¤)</Text>
+                <Text style={styles.offersSectionTitle}>Festive Offers & Coupons (विशेष सवलत)</Text>
               </View>
               <Text style={styles.offersCountBadge}>{activeCoupons.length} Active</Text>
             </View>
@@ -678,11 +552,11 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                       <Text style={styles.offerCodeBadgeText}>{c.code}</Text>
                     </View>
                     <Text style={styles.offerValue}>
-                      {c.discountAmount ? `â‚¹${c.discountAmount} OFF` : `${c.discountPct}% OFF`}
+                      {c.discountAmount ? `₹${c.discountAmount} OFF` : `${c.discountPct}% OFF`}
                     </Text>
                   </View>
                   <Text style={styles.offerSubtitle} numberOfLines={1}>
-                    {c.minSpend ? `On bookings above â‚¹${c.minSpend}` : 'Valid on all sacred rituals'}
+                    {c.minSpend ? `On bookings above ₹${c.minSpend}` : 'Valid on all sacred rituals'}
                   </Text>
                   <View style={styles.offerCtaRow}>
                     <Text style={styles.offerCtaText}>Apply at checkout</Text>
@@ -699,7 +573,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
         {/* ------------------------------------------------------------- */}
         <View style={styles.popularServicesContainer}>
           <View style={styles.popularTitleBadgeWrapper}>
-            <Text style={styles.popularTitleBadge}>âœ¦ Popular Services / à¤²à¥‹à¤•à¤ªà¥à¤°à¤¿à¤¯ à¤ªà¥‚à¤œà¤¾ à¤¸à¥‡à¤µà¤¾ âœ¦</Text>
+            <Text style={styles.popularTitleBadge}>✦ Popular Services / लोकप्रिय पूजा सेवा ✦</Text>
           </View>
 
           <ScrollView
@@ -723,7 +597,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
             ))}
           </ScrollView>
 
-          {/* Action Pills Row: View All Services */}
+          {/* Action Pills Row: Pooja Packages & View All Services */}
           <View style={styles.servicePillsRow}>
             <TouchableOpacity
               style={styles.viewAllPill}
@@ -765,37 +639,32 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
             <View>
               <Text style={styles.panchangTitle}>
                 {language === 'mr'
-                  ? 'à¤ªà¥à¤¢à¥€à¤² à¥©à¥¦ à¤¦à¤¿à¤µà¤¸à¤¾à¤‚à¤šà¥‡ à¤¶à¥à¤­ à¤®à¥à¤¹à¥‚à¤°à¥à¤¤ à¤µ à¤ªà¤‚à¤šà¤¾à¤‚à¤—'
+                  ? 'पुढील ३० दिवसांचे शुभ मुहूर्त व पंचांग'
                   : language === 'hi'
-                  ? 'à¤†à¤—à¤¾à¤®à¥€ 30 à¤¦à¤¿à¤¨à¥‹à¤‚ à¤•à¥‡ à¤¶à¥à¤­ à¤®à¥à¤¹à¥‚à¤°à¥à¤¤ à¤”à¤° à¤ªà¤‚à¤šà¤¾à¤‚à¤—'
+                  ? 'आगामी 30 दिनों के शुभ मुहूर्त और पंचांग'
                   : language === 'gu'
-                  ? 'àª†àª—àª¾àª®à«€ 30 àª¦àª¿àªµàª¸àª¨àª¾ àª¶à«àª­ àª®à«àª¹à«‚àª°à«àª¤ àª…àª¨à«‡ àªªàª‚àªšàª¾àª‚àª—'
+                  ? 'આગામી 30 દિવસના શુભ મુહૂર્ત અને પંચાંગ'
                   : 'Upcoming 30 Days Shubh Muhurat & Panchang'}
               </Text>
               <Text style={styles.panchangEnTitle}>Live Upcoming Sacred Muhurat Dates</Text>
             </View>
             <TouchableOpacity onPress={() => onNavigateCategory('Regular Puja')}>
-              <Text style={styles.panchangViewAll}>{t('home_cats_see_all')} &gt;</Text>
+              <Text style={styles.panchangViewAll}>सर्व पहा &gt;</Text>
             </TouchableOpacity>
           </View>
 
-          {/* Horizontal Panchang Cards with Live Dynamic Upcoming Dates */}
+          {/* Horizontal Panchang Cards with Exact Circular Action Buttons */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.panchangScroll}
           >
             {NEXT_30_DAYS_PANCHANG.map((item, idx) => {
-              const liveDate = new Date();
-              liveDate.setDate(liveDate.getDate() + idx);
-              const liveDateLabel = liveDate.toLocaleDateString('en-IN', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric',
-              });
+              const liveDate = new Date(); liveDate.setDate(liveDate.getDate() + idx);
+              const liveDateLabel = liveDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
               const isRecommended = item.badgeType === 'recommended';
-              const isToday = idx === 0;
-              const isTomorrow = idx === 1;
+              const isToday = item.badgeType === 'today';
+              const isTomorrow = item.badgeType === 'tomorrow';
 
               return (
                 <View key={item.id} style={styles.panchangCard}>
@@ -808,11 +677,9 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                     {item.icon === 'ganesh' && <Ionicons name="sparkles" size={28} color="#EAB308" />}
                   </View>
 
-                  {/* Card Title & Live Date */}
+                  {/* Card Title & Devanagari */}
                   <Text style={styles.panchangCardTitle} numberOfLines={1}>{item.name}</Text>
-                  <Text style={styles.panchangCardDevanagari}>
-                    {idx === 0 ? `Today â€¢ ${liveDateLabel}` : idx === 1 ? `Tomorrow â€¢ ${liveDateLabel}` : liveDateLabel}
-                  </Text>
+                  <Text style={styles.panchangCardDevanagari}>{idx === 0 ? `Today • ${liveDateLabel}` : idx === 1 ? `Tomorrow • ${liveDateLabel}` : liveDateLabel}</Text>
 
                   {/* Description */}
                   <Text style={styles.panchangCardDesc} numberOfLines={2}>{item.description}</Text>
@@ -857,12 +724,12 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
         {/* ------------------------------------------------------------- */}
         <View style={styles.gitaShlokaBanner}>
           <Text style={styles.gitaShlokaText}>
-            à¤ªà¤¤à¥à¤°à¤‚ à¤ªà¥à¤·à¥à¤ªà¤‚ à¤«à¤²à¤‚ à¤¤à¥‹à¤¯à¤‚ à¤¯à¥‹ à¤®à¥‡ à¤­à¤•à¥à¤¤à¥à¤¯à¤¾ à¤ªà¥à¤°à¤¯à¤šà¥à¤›à¤¤à¤¿à¥¤
+            पत्रं पुष्पं फलं तोयं यो मे भक्त्या प्रयच्छति।
           </Text>
           <Text style={styles.gitaShlokaTranslation}>
             &ldquo;The Divine accepts even the simplest offering when it is made with true devotion.&rdquo;
           </Text>
-          <Text style={styles.gitaShlokaAuthor}>â€” Bhagavad Gita (9.26)</Text>
+          <Text style={styles.gitaShlokaAuthor}>— Bhagavad Gita (9.26)</Text>
         </View>
 
         {/* ------------------------------------------------------------- */}
@@ -871,8 +738,8 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
         <View style={styles.samagranSection}>
           <View style={styles.samagranHeader}>
             <View>
-              <Text style={styles.samagranBadge}>âœ¦ Samagran Vedic Excellence âœ¦</Text>
-              <Text style={styles.samagranTitle}>à¤ªà¤µà¤¿à¤¤à¥à¤° à¤ªà¥‚à¤œà¤¾ à¤•à¤¿à¤Ÿà¥à¤¸ à¤†à¤£à¤¿ à¤¥à¥‡à¤Ÿ à¤ˆ-à¤ªà¥‚à¤œà¤¾</Text>
+              <Text style={styles.samagranBadge}>✦ Samagran Vedic Excellence ✦</Text>
+              <Text style={styles.samagranTitle}>पवित्र पूजा किट्स आणि थेट ई-पूजा</Text>
               <Text style={styles.samagranSubtitle}>Curated 100% Sattvic Kits &amp; Live Video Sankalp</Text>
             </View>
           </View>
@@ -883,11 +750,11 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
               <View style={[styles.samagranIconBox, { backgroundColor: '#FEF3C7' }]}>
                 <Ionicons name="basket-outline" size={24} color="#D97706" />
               </View>
-              <Text style={styles.samagranCardTitle}>à¤¸à¤‚à¤ªà¥‚à¤°à¥à¤£ à¤ªà¥‚à¤œà¤¾ à¤•à¤¿à¤Ÿ à¤ªà¥‡à¤Ÿà¥€</Text>
+              <Text style={styles.samagranCardTitle}>संपूर्ण पूजा किट पेटी</Text>
               <Text style={styles.samagranCardSub}>Satyanarayan 54-Item Box</Text>
-              <Text style={styles.samagranCardDesc}>à¤¶à¥à¤¦à¥à¤§ à¤¦à¥‡à¤¶à¥€ à¤—à¤¾à¤¯à¥€à¤šà¥‡ à¤¤à¥‚à¤ª, à¤…à¤•à¥à¤·à¤¤à¤¾, à¤—à¤‚à¤—à¤¾à¤œà¤³, à¤§à¥‚à¤ª à¤µ à¤¸à¤®à¤¿à¤§à¤¾ à¤ªà¥‡à¤Ÿà¥€</Text>
+              <Text style={styles.samagranCardDesc}>शुद्ध देशी गायीचे तूप, अक्षता, गंगाजळ, धूप व समिधा पेटी</Text>
               <View style={styles.samagranCardAction}>
-                <Text style={styles.samagranActionText}>à¤‘à¤°à¥à¤¡à¤° à¤•à¤°à¤¾ &gt;</Text>
+                <Text style={styles.samagranActionText}>ऑर्डर करा &gt;</Text>
               </View>
             </TouchableOpacity>
 
@@ -896,11 +763,11 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
               <View style={[styles.samagranIconBox, { backgroundColor: '#FFEDD5' }]}>
                 <Ionicons name="videocam-outline" size={24} color="#EA580C" />
               </View>
-              <Text style={styles.samagranCardTitle}>à¤¥à¥‡à¤Ÿ à¤µà¥à¤¹à¤¿à¤¡à¤¿à¤“ à¤ˆ-à¤ªà¥‚à¤œà¤¾</Text>
+              <Text style={styles.samagranCardTitle}>थेट व्हिडिओ ई-पूजा</Text>
               <Text style={styles.samagranCardSub}>Live NRI &amp; Outstation Sankalp</Text>
-              <Text style={styles.samagranCardDesc}>à¤˜à¤°à¤¬à¤¸à¤²à¥à¤¯à¤¾ HD à¤²à¤¾à¤ˆà¤µà¥à¤¹ à¤µà¥à¤¹à¤¿à¤¡à¤¿à¤“à¤µà¤° à¤µà¥ˆà¤¯à¤•à¥à¤¤à¤¿à¤• à¤—à¥‹à¤¤à¥à¤° à¤¸à¤‚à¤•à¤²à¥à¤ª à¤µ à¤ªà¥à¤°à¤¸à¤¾à¤¦</Text>
+              <Text style={styles.samagranCardDesc}>घरबसल्या HD लाईव्ह व्हिडिओवर वैयक्तिक गोत्र संकल्प व प्रसाद</Text>
               <View style={styles.samagranCardAction}>
-                <Text style={styles.samagranActionText}>à¤¬à¥à¤• à¤•à¤°à¤¾ &gt;</Text>
+                <Text style={styles.samagranActionText}>बुक करा &gt;</Text>
               </View>
             </TouchableOpacity>
 
@@ -909,11 +776,11 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
               <View style={[styles.samagranIconBox, { backgroundColor: '#DCFCE7' }]}>
                 <Ionicons name="document-text-outline" size={24} color="#16A34A" />
               </View>
-              <Text style={styles.samagranCardTitle}>à¤¸à¤¾à¤®à¤—à¥à¤°à¥€ à¤¯à¤¾à¤¦à¥€ (Checklist)</Text>
+              <Text style={styles.samagranCardTitle}>सामग्री यादी (Checklist)</Text>
               <Text style={styles.samagranCardSub}>Free WhatsApp PDF List</Text>
-              <Text style={styles.samagranCardDesc}>à¤—à¥à¤°à¥à¤œà¥€ à¤•à¤¾à¤¯ à¤†à¤£à¤£à¤¾à¤° à¤†à¤£à¤¿ à¤¯à¤œà¤®à¤¾à¤¨à¤¾à¤‚à¤¨à¥€ à¤•à¤¾à¤¯ à¤¤à¤¯à¤¾à¤° à¤ à¥‡à¤µà¤¾à¤¯à¤šà¥‡</Text>
+              <Text style={styles.samagranCardDesc}>गुरुजी काय आणणार आणि यजमानांनी काय तयार ठेवायचे</Text>
               <View style={styles.samagranCardAction}>
-                <Text style={styles.samagranActionText}>à¤¯à¤¾à¤¦à¥€ à¤®à¤¿à¤³à¤µà¤¾ &gt;</Text>
+                <Text style={styles.samagranActionText}>यादी मिळवा &gt;</Text>
               </View>
             </TouchableOpacity>
           </ScrollView>
@@ -941,10 +808,10 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                   </Text>
                 </View>
                 <Text style={styles.compactUpcomingTitle} numberOfLines={1}>
-                  {upcomingBooking.puja?.title || 'à¤ªà¤µà¤¿à¤¤à¥à¤° à¤µà¥ˆà¤¦à¤¿à¤• à¤ªà¥‚à¤œà¤¾'}
+                  {upcomingBooking.puja?.title || 'पवित्र वैदिक पूजा'}
                 </Text>
                 <Text style={styles.compactUpcomingDateTime} numberOfLines={1}>
-                  ðŸ“… {formatStandardDate(upcomingBooking.pujaDate || upcomingBooking.bookingDate)} â€¢ â° {formatStandardTime(upcomingBooking.pujaTimeSlot || upcomingBooking.timeSlot)}
+                  📅 {formatStandardDate(upcomingBooking.pujaDate || upcomingBooking.bookingDate)} • ⏰ {formatStandardTime(upcomingBooking.pujaTimeSlot || upcomingBooking.timeSlot)}
                 </Text>
               </View>
               <View style={styles.compactUpcomingAction}>
@@ -991,7 +858,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
 
         {/* This Month's Trending Pujas - Dynamic from PostgreSQL */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionHeaderTitle}>This Monthâ€™s Trending Pujas</Text>
+          <Text style={styles.sectionHeaderTitle}>This Month’s Trending Pujas</Text>
           <TouchableOpacity onPress={onNavigateExplore}>
             <Text style={styles.viewAllText}>View All</Text>
           </TouchableOpacity>
@@ -1045,7 +912,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                     </Text>
                     <View style={styles.trendingPriceRow}>
                       <Text style={styles.trendingCurrentPrice}>
-                        â‚¹{Number(puja.basePrice || puja.price).toLocaleString('en-IN')}/-
+                        ₹{Number(puja.basePrice || puja.price).toLocaleString('en-IN')}/-
                       </Text>
                     </View>
                   </View>
@@ -1066,9 +933,9 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
             resizeMode="contain"
           />
           <View style={styles.mudraBannerTextCol}>
-            <Text style={styles.mudraBannerTitle}>Puja Mudra Wallet (à¤ªà¥‚à¤œà¤¾ à¤®à¥à¤¦à¥à¤°à¤¾)</Text>
+            <Text style={styles.mudraBannerTitle}>Puja Mudra Wallet (पूजा मुद्रा)</Text>
             <Text style={styles.mudraBannerDesc}>
-              You have 300 Puja Mudras (â‚¹300) available to redeem.
+              You have 300 Puja Mudras (₹300) available to redeem.
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={16} color={colors.primary} />
@@ -1082,9 +949,9 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                 <Ionicons name="sparkles" size={13} color="#FFE26B" />
                 <Text style={styles.kundaliBadgeText}>Vedic Jyotish Shastra</Text>
               </View>
-              <Text style={styles.kundaliTitle}>à¤†à¤ªà¤²à¥€ à¤œà¤¨à¥à¤® à¤•à¥à¤‚à¤¡à¤²à¥€ à¤¤à¤ªà¤¾à¤¸à¤¾</Text>
+              <Text style={styles.kundaliTitle}>आपली जन्म कुंडली तपासा</Text>
               <Text style={styles.kundaliDesc}>
-                à¤°à¤¾à¤¸, à¤²à¤—à¥à¤¨, à¤¨à¤•à¥à¤·à¤¤à¥à¤°, à¤®à¤¾à¤‚à¤—à¤²à¤¿à¤• à¤¦à¥‹à¤· à¤†à¤£à¤¿ à¤­à¤¾à¤—à¥à¤¯à¤¶à¤¾à¤²à¥€ à¤°à¤¤à¥à¤¨ à¤¶à¥‹à¤§à¤¾ â€” à¤¸à¤‚à¤ªà¥‚à¤°à¥à¤£ à¤®à¥‹à¤«à¤¤!
+                रास, लग्न, नक्षत्र, मांगलिक दोष आणि भाग्यशाली रत्न शोधा — संपूर्ण मोफत!
               </Text>
               <TouchableOpacity
                 style={styles.kundaliCtaBtn}
@@ -1092,14 +959,14 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                 onPress={() => setShowKundaliModal(true)}
               >
                 <Ionicons name="planet" size={16} color={colors.primary} />
-                <Text style={styles.kundaliCtaText}>à¤®à¥‹à¤«à¤¤ à¤•à¥à¤‚à¤¡à¤²à¥€ à¤ªà¤¹à¤¾ (Get Kundali)</Text>
+                <Text style={styles.kundaliCtaText}>मोफत कुंडली पहा (Get Kundali)</Text>
                 <Ionicons name="arrow-forward" size={14} color={colors.primary} />
               </TouchableOpacity>
             </View>
             <View style={styles.kundaliIconWrapper}>
               <View style={styles.kundaliCircleIcon}>
-                <Text style={styles.kundaliOm}>à¥</Text>
-                <Text style={styles.kundaliSubIconText}>à¤•à¥à¤‚à¤¡à¤²à¥€</Text>
+                <Text style={styles.kundaliOm}>ॐ</Text>
+                <Text style={styles.kundaliSubIconText}>कुंडली</Text>
               </View>
             </View>
           </View>
@@ -1147,9 +1014,9 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                   {pandit.fullName}
                 </Text>
                 <Text style={styles.panditExp} numberOfLines={1}>
-                  ðŸ“ {pandit.city || 'Maharashtra'} â€¢ {pandit.experienceYears || 15}+ Yrs
+                  📍 {pandit.city || 'Maharashtra'} • {pandit.experienceYears || 15}+ Yrs
                 </Text>
-                <Text style={styles.panditPrice}>â‚¹{pandit.basePrice || 2100} Dakshina</Text>
+                <Text style={styles.panditPrice}>₹{pandit.basePrice || 2100} Dakshina</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -1177,7 +1044,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
           onPress={onNavigateStore}
         >
           <View style={styles.storeCtaContent}>
-            <Text style={styles.storeCtaTag}>ðŸš© {t('profile_guarantee_sub')}</Text>
+            <Text style={styles.storeCtaTag}>🚩 {t('profile_guarantee_sub')}</Text>
             <Text style={styles.storeCtaTitle}>{t('home_store_title')}</Text>
             <Text style={styles.storeCtaDesc}>{t('home_hero_points')}</Text>
             <View style={styles.storeCtaBtn}>
@@ -1201,7 +1068,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
             </View>
             <View style={styles.ratingBadgePill}>
               <Ionicons name="star" size={13} color="#FFFFFF" />
-              <Text style={styles.ratingBadgePillText}>à¥ª.à¥¯ â˜… (à¥§à¥¦k+)</Text>
+              <Text style={styles.ratingBadgePillText}>४.९ ★ (१०k+)</Text>
             </View>
           </View>
 
@@ -1212,7 +1079,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
             onPress={() => setShowReviewModal(true)}
           >
             <Ionicons name="create-outline" size={16} color={colors.primary} />
-            <Text style={styles.giveRatingBtnText}>à¤†à¤ªà¤²à¤¾ à¤ªà¥‚à¤œà¥‡à¤šà¤¾ à¤…à¤¨à¥à¤­à¤µ à¤¶à¥‡à¤…à¤° à¤•à¤°à¤¾ (Rate Puja)</Text>
+            <Text style={styles.giveRatingBtnText}>आपला पूजेचा अनुभव शेअर करा (Rate Puja)</Text>
             <Ionicons name="chevron-forward" size={14} color={colors.primary} />
           </TouchableOpacity>
 
@@ -1258,7 +1125,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
           <View style={{ marginBottom: 10 }}>
             <DevSutraLogo variant="vertical" size="md" />
           </View>
-          <Text style={styles.footerTagline}>à¤…à¤¸à¥à¤¸à¤² à¤­à¤¾à¤°à¤¤à¥€à¤¯ à¤µà¥ˆà¤¦à¤¿à¤• à¤ªà¤°à¤‚à¤ªà¤°à¤¾ â€¢ à¤†à¤ªà¤²à¥à¤¯à¤¾ à¤¦à¤¾à¤°à¥€</Text>
+          <Text style={styles.footerTagline}>अस्सल भारतीय वैदिक परंपरा • आपल्या दारी</Text>
 
           {/* 3 Pillars */}
           <View style={styles.footerPillars}>
@@ -1266,35 +1133,35 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
               <View style={styles.pillarIcon}>
                 <Ionicons name="school" size={20} color={colors.gold} />
               </View>
-              <Text style={styles.pillarTitle}>à¤—à¥à¤°à¥à¤•à¥à¤² à¤ªà¥à¤°à¤®à¤¾à¤£à¤¿à¤¤</Text>
-              <Text style={styles.pillarDesc}>à¤µà¥‡à¤¦à¤¾à¤­à¥à¤¯à¤¾à¤¸à¥€ à¤ªà¥à¤°à¥‹à¤¹à¤¿à¤¤</Text>
+              <Text style={styles.pillarTitle}>गुरुकुल प्रमाणित</Text>
+              <Text style={styles.pillarDesc}>वेदाभ्यासी पुरोहित</Text>
             </View>
 
             <View style={styles.pillarItem}>
               <View style={styles.pillarIcon}>
                 <Ionicons name="sparkles" size={20} color={colors.gold} />
               </View>
-              <Text style={styles.pillarTitle}>à¥§à¥¦à¥¦% à¤¶à¥à¤¦à¥à¤§ à¤¸à¤¾à¤®à¤—à¥à¤°à¥€</Text>
-              <Text style={styles.pillarDesc}>à¤ªà¤µà¤¿à¤¤à¥à¤° à¤¹à¥‹à¤®-à¤¹à¤µà¤¨ à¤•à¤¿à¤Ÿ</Text>
+              <Text style={styles.pillarTitle}>१००% शुद्ध सामग्री</Text>
+              <Text style={styles.pillarDesc}>पवित्र होम-हवन किट</Text>
             </View>
 
             <View style={styles.pillarItem}>
               <View style={styles.pillarIcon}>
                 <Ionicons name="time" size={20} color={colors.gold} />
               </View>
-              <Text style={styles.pillarTitle}>à¤µà¥‡à¤³à¥‡à¤µà¤° à¤¸à¥‡à¤µà¤¾</Text>
-              <Text style={styles.pillarDesc}>à¤®à¥à¤¹à¥‚à¤°à¥à¤¤à¤¾à¤µà¤° à¤†à¤—à¤®à¤¨</Text>
+              <Text style={styles.pillarTitle}>वेळेवर सेवा</Text>
+              <Text style={styles.pillarDesc}>मुहूर्तावर आगमन</Text>
             </View>
           </View>
 
           {/* Support Line */}
           <View style={styles.footerContactRow}>
             <Ionicons name="call-outline" size={15} color="#D4A373" />
-            <Text style={styles.footerContactText}>à¤­à¤•à¥à¤¤ à¤¹à¥‡à¤²à¥à¤ªà¤²à¤¾à¤‡à¤¨: +91 98220 12345 (24x7 Seva)</Text>
+            <Text style={styles.footerContactText}>भक्त हेल्पलाइन: +91 98220 12345 (24x7 Seva)</Text>
           </View>
 
           <Text style={styles.copyrightText}>
-            Â© 2026 DevSutra Technologies Pvt. Ltd. à¤¸à¤°à¥à¤µ à¤¹à¤•à¥à¤• à¤¸à¥à¤°à¤•à¥à¤·à¤¿à¤¤.
+            © 2026 DevSutra Technologies Pvt. Ltd. सर्व हक्क सुरक्षित.
           </Text>
         </View>
       </ScrollView>
@@ -1330,10 +1197,10 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
             {
               id: 'rev-' + Date.now(),
               name: newRev.authorName,
-              city: 'à¤ªà¥à¤£à¥‡',
+              city: 'पुणे',
               rating: newRev.rating,
-              date: 'à¤†à¤œ',
-              puja: 'à¤ªà¥‚à¤œà¤¾ à¤µà¤¿à¤§à¥€',
+              date: 'आज',
+              puja: 'पूजा विधी',
               comment: newRev.comment,
             },
             ...prev,
