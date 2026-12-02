@@ -727,4 +727,75 @@ export class PanditsService {
       data: { isAvailable },
     });
   }
+
+  async getAvailableSlots(panditId: string, dateStr: string, durationMinutes: number = 60) {
+    if (![30, 60, 120].includes(durationMinutes)) {
+      throw new BadRequestException('Duration must be 30, 60, or 120 minutes.');
+    }
+    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      throw new BadRequestException('Valid date (YYYY-MM-DD) is required.');
+    }
+
+    const targetDate = new Date(`${dateStr}T00:00:00.000Z`);
+    const todayUtc = new Date();
+    todayUtc.setUTCHours(0, 0, 0, 0);
+    if (targetDate < todayUtc) {
+      throw new BadRequestException('Cannot fetch slots for past dates.');
+    }
+
+    const pandit = await this.prisma.panditProfile.findUnique({
+      where: { id: panditId },
+      include: { availabilities: true },
+    });
+    if (!pandit || !pandit.isAvailable) {
+      return { panditId, date: dateStr, durationMinutes, slots: [] };
+    }
+
+    const dayNames = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+    const dayOfWeek = dayNames[targetDate.getUTCDay()];
+    const dayAvail = pandit.availabilities.filter((a) => a.dayOfWeek === dayOfWeek && !a.isBooked);
+    const windows =
+      dayAvail.length > 0
+        ? dayAvail.map((a) => ({ start: a.startTime, end: a.endTime }))
+        : [{ start: '06:00', end: '20:00' }];
+
+    const existingBookings = await this.prisma.booking.findMany({
+      where: {
+        panditProfileId: panditId,
+        pujaDate: targetDate,
+        status: { notIn: ['CANCELLED'] },
+      },
+      select: { pujaTimeSlot: true },
+    });
+
+    const toMinutes = (hhmm: string) => {
+      const [h, m] = hhmm.split(':').map(Number);
+      return (h || 0) * 60 + (m || 0);
+    };
+    const toHHMM = (mins: number) =>
+      `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+
+    const bookedRanges = existingBookings.map((b) => {
+      const start = toMinutes(b.pujaTimeSlot || '09:00');
+      return { start, end: start + durationMinutes };
+    });
+
+    const slots: Array<{ startTime: string; endTime: string; available: boolean }> = [];
+    for (const w of windows) {
+      let cursor = toMinutes(w.start);
+      const windowEnd = toMinutes(w.end);
+      while (cursor + durationMinutes <= windowEnd) {
+        const slotEnd = cursor + durationMinutes;
+        const overlaps = bookedRanges.some((r) => cursor < r.end && slotEnd > r.start);
+        slots.push({
+          startTime: toHHMM(cursor),
+          endTime: toHHMM(slotEnd),
+          available: !overlaps,
+        });
+        cursor += 30;
+      }
+    }
+
+    return { panditId, date: dateStr, durationMinutes, slots };
+  }
 }

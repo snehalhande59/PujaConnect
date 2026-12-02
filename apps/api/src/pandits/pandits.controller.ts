@@ -221,6 +221,16 @@ export class PanditsController {
     fs.createReadStream(fileInfo.filePath).pipe(res);
   }
 
+  @Get(':id/slots')
+  @ApiOperation({ summary: 'Get real available time slots (30/60/120 min) for a Pandit on a given date' })
+  async getAvailableSlots(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('date') date: string,
+    @Query('durationMinutes') durationMinutes?: string,
+  ) {
+    return this.panditsService.getAvailableSlots(id, date, Number(durationMinutes || 60));
+  }
+
   /**
    * Public: Get verified Pandit profile by ID
    */
