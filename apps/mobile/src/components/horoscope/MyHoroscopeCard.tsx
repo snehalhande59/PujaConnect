@@ -48,7 +48,7 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
   refreshSignal = 0,
 }) => {
   const { user, refreshProfile } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -430,7 +430,36 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
 
           {activeTab === 'transits' && (
             <View style={styles.block}>
-              {(horoscope.transits || []).map((tr: any) => (
+              {(horoscope.transits || []).map((tr: any) => {
+                const effectLabel =
+                  language === 'mr'
+                    ? tr.effect === 'FAVORABLE'
+                      ? 'शुभ'
+                      : tr.effect === 'SENSITIVE'
+                      ? 'संवेदनशील'
+                      : 'सामान्य'
+                    : language === 'hi'
+                    ? tr.effect === 'FAVORABLE'
+                      ? 'शुभ'
+                      : tr.effect === 'SENSITIVE'
+                      ? 'संवेदनशील'
+                      : 'सामान्य'
+                    : language === 'gu'
+                    ? tr.effect === 'FAVORABLE'
+                      ? 'શુભ'
+                      : tr.effect === 'SENSITIVE'
+                      ? 'સંવેદનશીલ'
+                      : 'સામાન્ય'
+                    : tr.effect;
+                const houseLabel =
+                  language === 'mr'
+                    ? `राशीपासून ${tr.houseFromMoon} वे स्थान`
+                    : language === 'hi'
+                    ? `राशि से ${tr.houseFromMoon}वां भाव`
+                    : language === 'gu'
+                    ? `રાશિથી ${tr.houseFromMoon}મું સ્થાન`
+                    : `House ${tr.houseFromMoon} from Rashi`;
+                return (
                 <View key={tr.planet} style={styles.transitRow}>
                   <View style={styles.transitTop}>
                     <Text style={styles.transitPlanet}>{tr.label}</Text>
@@ -444,15 +473,16 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
                           : { color: '#57534E' },
                       ]}
                     >
-                      {tr.effect}
+                      {effectLabel}
                     </Text>
                   </View>
                   <Text style={styles.transitSign}>
-                    {tr.transitSign} • House {tr.houseFromMoon} from Rashi
+                    {tr.transitSign} • {houseLabel}
                   </Text>
                   <Text style={styles.aspectText}>{tr.note}</Text>
                 </View>
-              ))}
+                );
+              })}
             </View>
           )}
 
