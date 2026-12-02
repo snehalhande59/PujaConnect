@@ -541,6 +541,53 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
             </ScrollView>
           )}
 
+          {Array.isArray((data as any)?.recommendedProducts) && (data as any).recommendedProducts.length > 0 && (
+            <View style={{ marginTop: 14 }}>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: '#1E293B', marginBottom: 8 }}>
+                💎 Recommended Gemstones & Rudraksha For You
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ paddingRight: 8 }}
+              >
+                {(data as any).recommendedProducts.map((item: any) => {
+                  const prod = item.product;
+                  return (
+                    <View key={prod.id} style={[styles.recCard, { width: 250, marginRight: 12 }]}>
+                      <Text style={styles.recPlanetTag}>
+                        {item.planet} • {prod.productType || prod.category}
+                      </Text>
+                      <Text style={styles.recPujaTitle} numberOfLines={2}>
+                        {prod.name}
+                      </Text>
+                      <Text style={{ fontSize: 12, color: '#475569', marginTop: 4 }} numberOfLines={2}>
+                        {item.reason}
+                      </Text>
+                      <Text style={[styles.recPriceValue, { marginTop: 6 }]}>
+                        ₹{Number(prod.discountPrice || prod.price).toLocaleString('en-IN')}
+                      </Text>
+                      <TouchableOpacity
+                        style={[styles.recCtaBtn, { marginTop: 8 }]}
+                        onPress={async () => {
+                          try {
+                            await api.addToCart(prod.id, 1);
+                            setError(null);
+                          } catch (err: any) {
+                            setError(err?.message || 'Could not add to cart');
+                          }
+                        }}
+                      >
+                        <Text style={styles.recCtaText}>Add to Cart</Text>
+                        <Ionicons name="cart-outline" size={15} color="#FFFFFF" />
+                      </TouchableOpacity>
+                    </View>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+
           <Text style={styles.disclaimerText}>{horoscope.guidanceNote}</Text>
         </View>
       )}
