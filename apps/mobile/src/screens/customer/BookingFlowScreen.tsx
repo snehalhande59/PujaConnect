@@ -604,27 +604,41 @@ export const BookingFlowScreen: React.FC<BookingFlowScreenProps> = ({
               {availablePandits.length > 1 && (
                 <View style={{ marginTop: 12 }}>
                   <Text style={styles.subtextPrompt}>Or choose another verified Purohit:</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
+                  <View style={{ marginTop: 8, gap: 8 }}>
                     {availablePandits.map((p) => (
                       <TouchableOpacity
                         key={p.id}
                         onPress={() => setSelectedPandit(p)}
                         style={[
                           styles.panditChip,
+                          { width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 14 },
                           selectedPandit?.id === p.id && styles.panditChipActive,
                         ]}
                       >
+                        <View style={{ flex: 1 }}>
+                          <Text
+                            style={[
+                              styles.panditChipText,
+                              selectedPandit?.id === p.id && styles.panditChipTextActive,
+                            ]}
+                          >
+                            Pt. {p.fullName ? p.fullName.replace(/^Pt\.?\s*/i, '') : (p.user?.firstName || 'Purohit')}
+                          </Text>
+                          <Text style={{ fontSize: 11, color: selectedPandit?.id === p.id ? '#FEF3C7' : '#64748B', marginTop: 2 }}>
+                            {p.city || 'Pune'} • {p.experienceYears || 5}+ Yrs Exp
+                          </Text>
+                        </View>
                         <Text
                           style={[
                             styles.panditChipText,
                             selectedPandit?.id === p.id && styles.panditChipTextActive,
                           ]}
                         >
-                          Pt. {p.fullName ? p.fullName.replace(/^Pt\.?\s*/i, '') : (p.user?.firstName || 'Purohit')} (₹{p.basePrice || 2100})
+                          ₹{p.basePrice || 2100}
                         </Text>
                       </TouchableOpacity>
                     ))}
-                  </ScrollView>
+                  </View>
                 </View>
               )}
             </View>
