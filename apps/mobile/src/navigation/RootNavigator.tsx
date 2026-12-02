@@ -290,10 +290,11 @@ export const RootNavigator: React.FC = () => {
               }
               const isDevoteeDefault =
                 !loggedUser?.firstName ||
-                loggedUser.firstName.toLowerCase() === 'devotee';
+                loggedUser.firstName.trim().toLowerCase() === 'devotee' ||
+                loggedUser.firstName.trim() === '';
               const hasNoCity =
                 !loggedUser?.city && !loggedUser?.customerProfile?.city;
-              const needsOnboarding = Boolean(isNew || (isDevoteeDefault && hasNoCity));
+              const needsOnboarding = Boolean(isNew || isDevoteeDefault || hasNoCity);
 
               if (needsOnboarding) {
                 setRegistrationStep('personal');
