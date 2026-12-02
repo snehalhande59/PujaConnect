@@ -479,7 +479,15 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
                   <Text style={styles.transitSign}>
                     {tr.transitSign} • {houseLabel}
                   </Text>
-                  <Text style={styles.aspectText}>{tr.note}</Text>
+                  <Text style={styles.aspectText}>
+                    {language === 'mr'
+                      ? `${tr.label} सध्या ${tr.transitSign} राशीत (${houseLabel}) भ्रमण करत आहे.`
+                      : language === 'hi'
+                      ? `${tr.label} अभी ${tr.transitSign} राशि में (${houseLabel}) गोचर कर रहे हैं।`
+                      : language === 'gu'
+                      ? `${tr.label} હાલ ${tr.transitSign} રાશિમાં (${houseLabel}) ગોચર કરી રહ્યા છે.`
+                      : tr.note}
+                  </Text>
                 </View>
                 );
               })}
