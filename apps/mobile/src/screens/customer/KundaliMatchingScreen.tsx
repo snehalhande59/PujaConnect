@@ -16,9 +16,10 @@ import { BirthDateCalendarModal, BirthTimePickerModal } from '../../components/c
 
 interface KundaliMatchingScreenProps {
   onBack: () => void;
+  onBookPuja?: () => void;
 }
 
-export const KundaliMatchingScreen: React.FC<KundaliMatchingScreenProps> = ({ onBack }) => {
+export const KundaliMatchingScreen: React.FC<KundaliMatchingScreenProps> = ({ onBack, onBookPuja }) => {
   const [p1Name, setP1Name] = useState('');
   const [p1Date, setP1Date] = useState('1995-09-25');
   const [p1Time, setP1Time] = useState('07:15');
@@ -189,6 +190,15 @@ export const KundaliMatchingScreen: React.FC<KundaliMatchingScreenProps> = ({ on
                   {result.person1Name}: {result.ashtakoot.mangalDosha.person1Manglik} | {result.person2Name}: {result.ashtakoot.mangalDosha.person2Manglik}
                 </Text>
               </View>
+            )}
+
+            {onBookPuja && (
+              <TouchableOpacity
+                style={{ backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 12 }}
+                onPress={onBookPuja}
+              >
+                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 15 }}>Book Suggested Puja / Pandit →</Text>
+              </TouchableOpacity>
             )}
           </View>
         )}

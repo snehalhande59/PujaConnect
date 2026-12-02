@@ -365,7 +365,15 @@ export const RootNavigator: React.FC = () => {
     }
 
     if (customerDetailView.type === 'kundali_matching') {
-      return <KundaliMatchingScreen onBack={() => setCustomerDetailView({ type: 'none' })} />;
+      return (
+        <KundaliMatchingScreen
+          onBack={() => setCustomerDetailView({ type: 'none' })}
+          onBookPuja={() => {
+            setCustomerDetailView({ type: 'none' });
+            setCustomerTab('puja');
+          }}
+        />
+      );
     }
 
     if (customerDetailView.type === 'palm_reading') {
