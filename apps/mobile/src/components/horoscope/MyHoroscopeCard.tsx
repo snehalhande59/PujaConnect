@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
+  ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
@@ -486,10 +487,15 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
               </Text>
             </View>
           ) : (
-            recommendations.map((rec) => {
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingRight: 8 }}
+            >
+            {recommendations.map((rec) => {
               const puja = rec.puja;
               return (
-                <View key={rec.recommendationLogId || puja.id} style={styles.recCard}>
+                <View key={rec.recommendationLogId || puja.id} style={[styles.recCard, { width: 280, marginRight: 12 }]}>
                   <View style={styles.recTopRow}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.recPlanetTag}>
@@ -531,7 +537,8 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
                   </TouchableOpacity>
                 </View>
               );
-            })
+            })}
+            </ScrollView>
           )}
 
           <Text style={styles.disclaimerText}>{horoscope.guidanceNote}</Text>
