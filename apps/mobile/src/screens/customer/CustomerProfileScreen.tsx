@@ -136,7 +136,9 @@ export const CustomerProfileScreen: React.FC<CustomerProfileScreenProps> = ({
           </View>
           <View style={styles.profileDetails}>
             <Text style={styles.userName}>{resolvedFullName}</Text>
-            <Text style={styles.userEmail}>{user?.email || 'devotee@devsutra.com'}</Text>
+            {user?.email && !user.email.endsWith('@devsutra.in') && !user.email.endsWith('@devsutra.com') && (
+              <Text style={styles.userEmail}>{user.email}</Text>
+            )}
             {user?.phoneNumber && (
               <Text style={styles.userPhone}>
                 <Ionicons name="call-outline" size={12} color={colors.textSecondary} />{' '}
