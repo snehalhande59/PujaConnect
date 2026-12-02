@@ -377,7 +377,15 @@ export const RootNavigator: React.FC = () => {
     }
 
     if (customerDetailView.type === 'palm_reading') {
-      return <PalmReadingScreen onBack={() => setCustomerDetailView({ type: 'none' })} />;
+      return (
+        <PalmReadingScreen
+          onBack={() => setCustomerDetailView({ type: 'none' })}
+          onBookPuja={() => {
+            setCustomerDetailView({ type: 'none' });
+            setCustomerTab('puja');
+          }}
+        />
+      );
     }
 
     // Pandit List Detail View

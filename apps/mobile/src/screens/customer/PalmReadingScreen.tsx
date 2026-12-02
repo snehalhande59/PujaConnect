@@ -22,9 +22,10 @@ import { BirthDateCalendarModal } from '../../components/common/BirthDateTimePic
 
 interface PalmReadingScreenProps {
   onBack: () => void;
+  onBookPuja?: () => void;
 }
 
-export const PalmReadingScreen: React.FC<PalmReadingScreenProps> = ({ onBack }) => {
+export const PalmReadingScreen: React.FC<PalmReadingScreenProps> = ({ onBack, onBookPuja }) => {
   const { user } = useAuth();
   const { language } = useLanguage();
 
@@ -245,6 +246,22 @@ export const PalmReadingScreen: React.FC<PalmReadingScreenProps> = ({ onBack }) 
               </View>
             ))}
             <Text style={styles.disclaimer}>{reading.disclaimer}</Text>
+            {onBookPuja && (
+              <TouchableOpacity
+                style={{
+                  backgroundColor: colors.primary,
+                  borderRadius: 12,
+                  paddingVertical: 14,
+                  alignItems: 'center',
+                  marginTop: 12,
+                }}
+                onPress={onBookPuja}
+              >
+                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 15 }}>
+                  Book Suggested Puja / Pandit →
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         )}
       </ScrollView>
