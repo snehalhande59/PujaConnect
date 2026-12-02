@@ -28,6 +28,19 @@ export async function requestAndScheduleDailyHoroscope(): Promise<boolean> {
       (n) => n.content?.data?.type === 'DAILY_HOROSCOPE',
     );
     if (!alreadyScheduled) {
+      // Immediate preview notification (3s) so user can verify it right now
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: '🌅 आजचे तुमचे राशीभविष्य (Daily Horoscope)',
+          body: "Check your today's horoscope, lucky Muhurat & Kundali guidance on DevSutra!",
+          data: { type: 'DAILY_HOROSCOPE_PREVIEW' },
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+          seconds: 3,
+        },
+      });
+
       await Notifications.scheduleNotificationAsync({
         content: {
           title: '🌅 आजचे तुमचे राशीभविष्य (Daily Horoscope)',
