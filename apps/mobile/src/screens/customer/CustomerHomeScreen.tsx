@@ -340,31 +340,37 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
         {/* 4 Primary Customer Categories */}
         <View style={{ paddingHorizontal: 16, marginTop: 14, marginBottom: 6 }}>
           <Text style={{ fontSize: 16, fontWeight: '800', color: colors.textPrimary, marginBottom: 10 }}>
-            DevSutra Primary Categories
+            {language === 'mr'
+              ? 'DevSutra मुख्य सेवा'
+              : language === 'hi'
+              ? 'DevSutra मुख्य सेवाएँ'
+              : language === 'gu'
+              ? 'DevSutra મુખ્ય સેવાઓ'
+              : 'DevSutra Primary Categories'}
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 }}>
             {[
               {
-                title: '1. My Horoscope',
-                sub: 'Daily Rashifal & Remedies',
+                title: language === 'mr' ? '१. माझे राशिभविष्य' : language === 'hi' ? '1. मेरा राशिफल' : language === 'gu' ? '૧. મારું રાશિફળ' : '1. My Horoscope',
+                sub: language === 'mr' ? 'दैनिक राशी व उपाय' : language === 'hi' ? 'दैनिक राशि और उपाय' : language === 'gu' ? 'દૈનિક રાશિ અને ઉપાય' : 'Daily Rashifal & Remedies',
                 icon: 'sparkles' as const,
                 onPress: () => setShowDailyHoroscopeModal(true),
               },
               {
-                title: '2. Kundali Matching',
-                sub: '36-Guna Ashtakoot Milan',
+                title: language === 'mr' ? '२. कुंडली मिलन' : language === 'hi' ? '2. कुंडली मिलान' : language === 'gu' ? '૨. કુંડળી મિલન' : '2. Kundali Matching',
+                sub: language === 'mr' ? '३६ गुण अष्टकूट मिलन' : language === 'hi' ? '36 गुण अष्टकूट मिलान' : language === 'gu' ? '૩૬ ગુણ અષ્ટકૂટ મિલન' : '36-Guna Ashtakoot Milan',
                 icon: 'heart-circle' as const,
                 onPress: () => onNavigateKundaliMatching?.(),
               },
               {
-                title: '3. Palm Reading',
-                sub: 'Both Hands Life Insights',
+                title: language === 'mr' ? '३. हस्तरेषा वाचन' : language === 'hi' ? '3. हस्तरेखा पठन' : language === 'gu' ? '૩. હસ્તરેખા વાંચન' : '3. Palm Reading',
+                sub: language === 'mr' ? 'दोन्ही हातांचे जीवन विश्लेषण' : language === 'hi' ? 'दोनों हाथों का जीवन विश्लेषण' : language === 'gu' ? 'બંને હાથનું જીવન વિશ્લેષણ' : 'Both Hands Life Insights',
                 icon: 'hand-left' as const,
                 onPress: () => onNavigatePalmReading?.(),
               },
               {
-                title: '4. Book Pandit',
-                sub: 'Verified Vedic Purohits',
+                title: language === 'mr' ? '४. गुरुजी बुक करा' : language === 'hi' ? '4. पंडित बुक करें' : language === 'gu' ? '૪. પંડિત બુક કરો' : '4. Book Pandit',
+                sub: language === 'mr' ? 'प्रमाणित वैदिक पुरोहित' : language === 'hi' ? 'सत्यापित वैदिक पुरोहित' : language === 'gu' ? 'પ્રમાણિત વૈદિક પુરોહિત' : 'Verified Vedic Purohits',
                 icon: 'flame' as const,
                 onPress: () => (onNavigateFindPandits ? onNavigateFindPandits() : onNavigateExplore()),
               },
