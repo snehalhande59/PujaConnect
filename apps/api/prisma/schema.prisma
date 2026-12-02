@@ -121,6 +121,8 @@ model CustomerProfile {
   city        String?
   state       String?
   pincode     String?
+  preferredLanguage       String?   @default("en")
+  dailyHoroscopeSmsEnabled Boolean  @default(true)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -131,6 +133,9 @@ model CustomerProfile {
   cart               Cart?
   kundali            CustomerKundali?
   recommendationLogs HoroscopeRecommendationLog[]
+  kundaliMatchings   KundaliMatchingReport[]
+  palmReadings       PalmReadingReport[]
+  dailySmsLogs       DailyHoroscopeSmsLog[]
 }
 
 model CustomerKundali {
@@ -654,4 +659,66 @@ model OtpVerification {
   @@index([phoneNumber])
   @@index([phoneNumber, isVerified])
   @@index([createdAt])
+}
+
+model KundaliMatchingReport {
+  id                   String          @id @default(uuid()) @db.Uuid
+  customerProfileId    String          @db.Uuid
+  person1Name          String
+  person1BirthDate     DateTime        @db.Date
+  person1BirthTime     String
+  person1BirthPlace    String
+  person2Name          String
+  person2BirthDate     DateTime        @db.Date
+  person2BirthTime     String
+  person2BirthPlace    String
+  person1Chart         Json
+  person2Chart         Json
+  totalGuna            Int
+  maxGuna              Int             @default(36)
+  ashtakootJson        Json
+  mangalDoshaJson      Json?
+  compatibilitySummary String
+  createdAt            DateTime        @default(now())
+
+  customerProfile CustomerProfile @relation(fields: [customerProfileId], references: [id], onDelete: Cascade)
+
+  @@index([customerProfileId, createdAt])
+}
+
+model PalmReadingReport {
+  id                 String          @id @default(uuid()) @db.Uuid
+  customerProfileId  String          @db.Uuid
+  fullName           String
+  birthDate          DateTime        @db.Date
+  language           String          @default("en")
+  leftImageMeta      Json
+  rightImageMeta     Json
+  extractedFeatures  Json
+  insightsJson       Json
+  recommendedPujaIds Json?
+  qualityStatus      String          @default("VALID")
+  createdAt          DateTime        @default(now())
+
+  customerProfile CustomerProfile @relation(fields: [customerProfileId], references: [id], onDelete: Cascade)
+
+  @@index([customerProfileId, createdAt])
+}
+
+model DailyHoroscopeSmsLog {
+  id                String          @id @default(uuid()) @db.Uuid
+  customerProfileId String          @db.Uuid
+  phoneNumber       String
+  horoscopeDate     DateTime        @db.Date
+  rashi             String?
+  messageText       String
+  provider          String          @default("MSG91")
+  providerStatus    String
+  providerResponse  Json?
+  sentAt            DateTime        @default(now())
+
+  customerProfile CustomerProfile @relation(fields: [customerProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([customerProfileId, horoscopeDate])
+  @@index([horoscopeDate, providerStatus])
 }

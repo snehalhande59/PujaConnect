@@ -583,6 +583,51 @@ export const api = {
     });
   },
 
+  async calculateKundaliMatching(params: {
+    person1Name: string;
+    person1BirthDate: string;
+    person1BirthTime: string;
+    person1BirthPlace: string;
+    person2Name: string;
+    person2BirthDate: string;
+    person2BirthTime: string;
+    person2BirthPlace: string;
+  }) {
+    return apiRequest<any>('/horoscope/kundali-matching', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
+  },
+
+  async getKundaliMatchingHistory() {
+    return apiRequest<any[]>('/horoscope/kundali-matching/history');
+  },
+
+  async analyzePalmReading(params: {
+    fullName: string;
+    birthDate: string;
+    language: string;
+    leftImageBase64: string;
+    rightImageBase64: string;
+  }) {
+    return apiRequest<any>('/horoscope/palm-reading', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
+  },
+
+  async getPalmReadingHistory() {
+    return apiRequest<any[]>('/horoscope/palm-reading/history');
+  },
+
+  async dispatchDailyHoroscopeSms() {
+    return apiRequest<any>('/horoscope/daily-sms/dispatch', { method: 'POST' });
+  },
+
+  async getDailySmsLogs() {
+    return apiRequest<any[]>('/horoscope/daily-sms/logs');
+  },
+
   async selectHoroscopeRecommendation(logId: string) {
     return apiRequest<any>(`/horoscope/recommendations/${encodeURIComponent(logId)}/select`, {
       method: 'POST',

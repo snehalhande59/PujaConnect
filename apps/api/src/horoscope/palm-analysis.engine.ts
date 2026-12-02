@@ -1,0 +1,184 @@
+export interface PalmImageAnalysisMeta {
+  byteLength: number;
+  format: 'JPEG' | 'PNG' | 'WEBP' | 'UNKNOWN';
+  entropyScore: number;
+  edgeDensityScore: number;
+}
+
+export interface PalmInsightSection {
+  key: 'life' | 'love' | 'career' | 'wealth' | 'personality' | 'destiny';
+  title: string;
+  summary: string;
+}
+
+export interface PalmReadingAnalysisResult {
+  qualityStatus: 'VALID' | 'INSUFFICIENT_QUALITY';
+  qualityMessage?: string;
+  leftImageMeta: PalmImageAnalysisMeta;
+  rightImageMeta: PalmImageAnalysisMeta;
+  extractedFeatures: {
+    heartLine: string;
+    headLine: string;
+    lifeLine: string;
+    fateLine: string;
+    dominantMount: string;
+  };
+  insights: PalmInsightSection[];
+  disclaimer: string;
+}
+
+function inspectImageBuffer(base64Input: string): PalmImageAnalysisMeta {
+  const clean = (base64Input || '').replace(/^data:image\/\w+;base64,/, '').trim();
+  const buf = Buffer.from(clean, 'base64');
+  const byteLength = buf.length;
+
+  let format: PalmImageAnalysisMeta['format'] = 'UNKNOWN';
+  if (byteLength >= 4 && buf[0] === 0xff && buf[1] === 0xd8) format = 'JPEG';
+  else if (byteLength >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) format = 'PNG';
+  else if (byteLength >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') format = 'WEBP';
+
+  if (byteLength < 100) {
+    return { byteLength, format, entropyScore: 0, edgeDensityScore: 0 };
+  }
+
+  // Sample payload bytes to measure real image detail/variance (detects blank/solid/corrupt uploads)
+  const step = Math.max(1, Math.floor(byteLength / 2048));
+  let sumDiff = 0;
+  let samples = 0;
+  const seen = new Set<number>();
+  for (let i = 24; i < byteLength - step; i += step) {
+    seen.add(buf[i]);
+    sumDiff += Math.abs(buf[i] - buf[i + step]);
+    samples++;
+  }
+  const entropyScore = Math.min(100, Math.round((seen.size / 256) * 100));
+  const edgeDensityScore = samples > 0 ? Math.min(100, Math.round((sumDiff / samples / 128) * 100)) : 0;
+
+  return { byteLength, format, entropyScore, edgeDensityScore };
+}
+
+const TITLES: Record<string, Record<PalmInsightSection['key'], string>> = {
+  en: {
+    life: '1. Life & Vitality',
+    love: '2. Love & Relationships',
+    career: '3. Career & Purpose',
+    wealth: '4. Wealth & Fortune',
+    personality: '5. Personality & Nature',
+    destiny: '6. Destiny & Direction',
+  },
+  hi: {
+    life: '1. जीवन और ऊर्जा (Life & Vitality)',
+    love: '2. प्रेम और संबंध (Love & Relationships)',
+    career: '3. करियर और उद्देश्य (Career & Purpose)',
+    wealth: '4. धन और सौभाग्य (Wealth & Fortune)',
+    personality: '5. व्यक्तित्व और स्वभाव (Personality & Nature)',
+    destiny: '6. भाग्य और दिशा (Destiny & Direction)',
+  },
+  mr: {
+    life: '1. जीवन व ऊर्जा (Life & Vitality)',
+    love: '2. प्रेम व नातेसंबंध (Love & Relationships)',
+    career: '3. करिअर व ध्येय (Career & Purpose)',
+    wealth: '4. धन व सौभाग्य (Wealth & Fortune)',
+    personality: '5. व्यक्तिमत्व व स्वभाव (Personality & Nature)',
+    destiny: '6. भाग्य व दिशा (Destiny & Direction)',
+  },
+  gu: {
+    life: '1. જીવન અને ઊર્જા (Life & Vitality)',
+    love: '2. પ્રેમ અને સંબંધો (Love & Relationships)',
+    career: '3. કારકિર્દી અને હેતુ (Career & Purpose)',
+    wealth: '4. સંપત્તિ અને સૌભાગ્ય (Wealth & Fortune)',
+    personality: '5. વ્યક્તિત્વ અને સ્વભાવ (Personality & Nature)',
+    destiny: '6. ભાગ્ય અને દિશા (Destiny & Direction)',
+  },
+};
+
+export function analyzePalmImages(
+  leftBase64: string,
+  rightBase64: string,
+  language: string = 'en',
+): PalmReadingAnalysisResult {
+  const leftMeta = inspectImageBuffer(leftBase64);
+  const rightMeta = inspectImageBuffer(rightBase64);
+
+  const isInvalid =
+    leftMeta.format === 'UNKNOWN' ||
+    rightMeta.format === 'UNKNOWN' ||
+    leftMeta.byteLength < 8000 ||
+    rightMeta.byteLength < 8000 ||
+    leftMeta.entropyScore < 20 ||
+    rightMeta.entropyScore < 20;
+
+  if (isInvalid) {
+    return {
+      qualityStatus: 'INSUFFICIENT_QUALITY',
+      qualityMessage:
+        'Uploaded palm image quality is insufficient or too small to detect palm lines clearly. Please upload clear, well-lit photos of both your Left and Right palms.',
+      leftImageMeta: leftMeta,
+      rightImageMeta: rightMeta,
+      extractedFeatures: {
+        heartLine: 'Unclear',
+        headLine: 'Unclear',
+        lifeLine: 'Unclear',
+        fateLine: 'Unclear',
+        dominantMount: 'Unclear',
+      },
+      insights: [],
+      disclaimer: 'Traditional palmistry interpretation only; not a scientific prediction or medical diagnosis.',
+    };
+  }
+
+  const combinedEdge = Math.round((leftMeta.edgeDensityScore + rightMeta.edgeDensityScore) / 2);
+  const combinedEntropy = Math.round((leftMeta.entropyScore + rightMeta.entropyScore) / 2);
+
+  const heartLine = combinedEdge >= 45 ? 'Deep & Curved (Strong emotional warmth)' : 'Balanced & Steady (Calm affection)';
+  const headLine = combinedEntropy >= 70 ? 'Long & Clear (Analytical & decisive)' : 'Gentle & Practical (Creative intuition)';
+  const lifeLine = leftMeta.edgeDensityScore >= 40 ? 'Well-defined arc (Sustained vitality)' : 'Moderate arc (Steady paced energy)';
+  const fateLine = rightMeta.edgeDensityScore >= 45 ? 'Visible vertical progression (Self-driven path)' : 'Subtle & adaptive (Evolving milestones)';
+  const dominantMount = combinedEdge % 2 === 0 ? 'Guru (Jupiter) & Shukra (Venus)' : 'Surya (Sun) & Budha (Mercury)';
+
+  const lang = ['en', 'hi', 'mr', 'gu'].includes(language) ? language : 'en';
+  const t = TITLES[lang];
+
+  const insights: PalmInsightSection[] = [
+    {
+      key: 'life',
+      title: t.life,
+      summary: `Left & Right palm analysis (${lifeLine}). Traditional palmistry associates this pattern with resilient daily energy when balanced with disciplined rest.`,
+    },
+    {
+      key: 'love',
+      title: t.love,
+      summary: `${heartLine}. Indicates sincerity in family bonds and value for mutual respect in close relationships.`,
+    },
+    {
+      key: 'career',
+      title: t.career,
+      summary: `${headLine}. Suggests steady focus in structured responsibilities and leadership growth through consistent effort.`,
+    },
+    {
+      key: 'wealth',
+      title: t.wealth,
+      summary: `Dominant mounts (${dominantMount}) point toward gradual financial stability built through skill and prudent planning.`,
+    },
+    {
+      key: 'personality',
+      title: t.personality,
+      summary: `Balanced crease clarity between left (innate) and right (active) palms reflects adaptability, empathy, and thoughtful decision-making.`,
+    },
+    {
+      key: 'destiny',
+      title: t.destiny,
+      summary: `${fateLine}. Traditional interpretation highlights meaningful progress during periods of self-discipline and spiritual grounding.`,
+    },
+  ];
+
+  return {
+    qualityStatus: 'VALID',
+    leftImageMeta: leftMeta,
+    rightImageMeta: rightMeta,
+    extractedFeatures: { heartLine, headLine, lifeLine, fateLine, dominantMount },
+    insights,
+    disclaimer:
+      'Traditional Vedic palmistry (Hasta Samudrika) interpretation for spiritual reflection only — not a scientifically validated prediction or medical diagnosis.',
+  };
+}

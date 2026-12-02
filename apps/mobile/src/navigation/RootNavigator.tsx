@@ -30,6 +30,8 @@ import { api } from '../api/client';
 
 // Customer Screens
 import { CustomerHomeScreen } from '../screens/customer/CustomerHomeScreen';
+import { KundaliMatchingScreen } from '../screens/customer/KundaliMatchingScreen';
+import { PalmReadingScreen } from '../screens/customer/PalmReadingScreen';
 import { CustomerExploreScreen } from '../screens/customer/CustomerExploreScreen';
 import { CustomerBookingsScreen } from '../screens/customer/CustomerBookingsScreen';
 import { CustomerStoreScreen } from '../screens/customer/CustomerStoreScreen';
@@ -100,7 +102,7 @@ export const RootNavigator: React.FC = () => {
   });
 
   const [customerDetailView, setCustomerDetailView] = useState<{
-    type: 'none' | 'puja_detail' | 'pandit_detail' | 'booking_flow' | 'booking_confirm' | 'cart' | 'orders' | 'bookings' | 'addresses' | 'notification' | 'store' | 'profile' | 'pandit_list';
+    type: 'none' | 'puja_detail' | 'pandit_detail' | 'booking_flow' | 'booking_confirm' | 'cart' | 'orders' | 'bookings' | 'addresses' | 'notification' | 'store' | 'profile' | 'pandit_list' | 'kundali_matching' | 'palm_reading';
     puja?: Puja;
     pandit?: PanditProfile;
     booking?: Booking;
@@ -359,6 +361,14 @@ export const RootNavigator: React.FC = () => {
       );
     }
 
+    if (customerDetailView.type === 'kundali_matching') {
+      return <KundaliMatchingScreen onBack={() => setCustomerDetailView({ type: 'none' })} />;
+    }
+
+    if (customerDetailView.type === 'palm_reading') {
+      return <PalmReadingScreen onBack={() => setCustomerDetailView({ type: 'none' })} />;
+    }
+
     // Pandit List Detail View
     if (customerDetailView.type === 'pandit_list') {
       return (
@@ -556,6 +566,8 @@ export const RootNavigator: React.FC = () => {
               onNavigateNotifications={() => setCustomerDetailView({ type: 'notification' })}
               onNavigateWallet={() => setCustomerTab('wallet')}
               onNavigateBookings={() => setCustomerDetailView({ type: 'bookings' })}
+              onNavigateKundaliMatching={() => setCustomerDetailView({ type: 'kundali_matching' })}
+              onNavigatePalmReading={() => setCustomerDetailView({ type: 'palm_reading' })}
               onOpenDrawer={() => setShowDrawer(true)}
               onSelectCity={() => setShowCityModal(true)}
               selectedCity={selectedCity}

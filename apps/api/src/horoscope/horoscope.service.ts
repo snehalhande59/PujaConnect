@@ -13,6 +13,8 @@ import {
   PersonalizedHoroscopeResult,
   PlanetKey,
 } from './vedic-astrology.engine';
+import { calculateAshtakootMilan } from './ashtakoot.engine';
+import { analyzePalmImages } from './palm-analysis.engine';
 
 export interface SaveBirthDetailsInput {
   birthDate: string; // YYYY-MM-DD
@@ -550,6 +552,208 @@ export class HoroscopeService {
         status: 'SELECTED',
         selectedAt: log.selectedAt || new Date(),
       },
+    });
+  }
+
+  async calculateAndSaveKundaliMatching(userId: string, body: any) {
+    const profile = await this.prisma.customerProfile.findUnique({ where: { userId } });
+    if (!profile) throw new NotFoundException('Customer profile not found.');
+
+    const p1Name = String(body?.person1Name || '').trim();
+    const p1Date = String(body?.person1BirthDate || '').trim();
+    const p1Time = String(body?.person1BirthTime || '').trim();
+    const p1Place = String(body?.person1BirthPlace || '').trim();
+    const p2Name = String(body?.person2Name || '').trim();
+    const p2Date = String(body?.person2BirthDate || '').trim();
+    const p2Time = String(body?.person2BirthTime || '').trim();
+    const p2Place = String(body?.person2BirthPlace || '').trim();
+
+    if (!p1Name || !p1Date || !p1Time || !p1Place || !p2Name || !p2Date || !p2Time || !p2Place) {
+      throw new BadRequestException('All birth details for both persons are required.');
+    }
+
+    const c1Coords = resolveBirthCoordinates(p1Place);
+    const c2Coords = resolveBirthCoordinates(p2Place);
+    const chart1 = calculateVedicKundali({
+      birthDate: p1Date,
+      birthTime: p1Time,
+      latitude: c1Coords.latitude,
+      longitude: c1Coords.longitude,
+      timezoneOffsetHours: 5.5,
+    });
+    const chart2 = calculateVedicKundali({
+      birthDate: p2Date,
+      birthTime: p2Time,
+      latitude: c2Coords.latitude,
+      longitude: c2Coords.longitude,
+      timezoneOffsetHours: 5.5,
+    });
+
+    const ashtakoot = calculateAshtakootMilan(chart1, chart2);
+
+    const saved = await this.prisma.kundaliMatchingReport.create({
+      data: {
+        customerProfileId: profile.id,
+        person1Name: p1Name,
+        person1BirthDate: new Date(`${p1Date}T00:00:00.000Z`),
+        person1BirthTime: p1Time,
+        person1BirthPlace: p1Place,
+        person2Name: p2Name,
+        person2BirthDate: new Date(`${p2Date}T00:00:00.000Z`),
+        person2BirthTime: p2Time,
+        person2BirthPlace: p2Place,
+        person1Chart: chart1 as any,
+        person2Chart: chart2 as any,
+        totalGuna: ashtakoot.totalGuna,
+        maxGuna: ashtakoot.maxGuna,
+        ashtakootJson: ashtakoot as any,
+        mangalDoshaJson: ashtakoot.mangalDosha as any,
+        compatibilitySummary: ashtakoot.compatibilitySummary,
+      },
+    });
+
+    return { ...saved, person1Chart: chart1, person2Chart: chart2, ashtakoot };
+  }
+
+  async getKundaliMatchingHistory(userId: string) {
+    const profile = await this.prisma.customerProfile.findUnique({ where: { userId } });
+    if (!profile) throw new NotFoundException('Customer profile not found.');
+    return this.prisma.kundaliMatchingReport.findMany({
+      where: { customerProfileId: profile.id },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+  }
+
+  async analyzeAndSavePalmReading(userId: string, body: any) {
+    const profile = await this.prisma.customerProfile.findUnique({ where: { userId } });
+    if (!profile) throw new NotFoundException('Customer profile not found.');
+
+    const fullName = String(body?.fullName || '').trim();
+    const birthDate = String(body?.birthDate || '').trim();
+    const language = String(body?.language || profile.preferredLanguage || 'en').trim();
+    const leftImageBase64 = String(body?.leftImageBase64 || '').trim();
+    const rightImageBase64 = String(body?.rightImageBase64 || '').trim();
+
+    if (!fullName || !birthDate || !leftImageBase64 || !rightImageBase64) {
+      throw new BadRequestException('Full name, birth date, and both Left & Right palm photos are required.');
+    }
+
+    const analysis = analyzePalmImages(leftImageBase64, rightImageBase64, language);
+    if (analysis.qualityStatus === 'INSUFFICIENT_QUALITY') {
+      return analysis;
+    }
+
+    const saved = await this.prisma.palmReadingReport.create({
+      data: {
+        customerProfileId: profile.id,
+        fullName,
+        birthDate: new Date(`${birthDate}T00:00:00.000Z`),
+        language,
+        leftImageMeta: analysis.leftImageMeta as any,
+        rightImageMeta: analysis.rightImageMeta as any,
+        extractedFeatures: analysis.extractedFeatures as any,
+        insightsJson: analysis.insights as any,
+        qualityStatus: analysis.qualityStatus,
+      },
+    });
+
+    return {
+      id: saved.id,
+      ...analysis,
+      createdAt: saved.createdAt,
+    };
+  }
+
+  async getPalmReadingHistory(userId: string) {
+    const profile = await this.prisma.customerProfile.findUnique({ where: { userId } });
+    if (!profile) throw new NotFoundException('Customer profile not found.');
+    return this.prisma.palmReadingReport.findMany({
+      where: { customerProfileId: profile.id },
+      orderBy: { createdAt: 'desc' },
+      take: 15,
+    });
+  }
+
+  async dispatchDailyHoroscopeSmsForCustomer(userId: string) {
+    const profile = await this.prisma.customerProfile.findUnique({
+      where: { userId },
+      include: { user: true, kundali: true },
+    });
+    if (!profile) throw new NotFoundException('Customer profile not found.');
+    if (!profile.dailyHoroscopeSmsEnabled) {
+      return { status: 'OPTED_OUT', message: 'Daily horoscope SMS consent is disabled for this customer.' };
+    }
+    const phone = profile.user?.phoneNumber;
+    if (!phone) {
+      return { status: 'NO_VERIFIED_PHONE', message: 'No verified mobile number found for this customer.' };
+    }
+    if (!profile.kundali?.moonSign || !profile.kundali?.birthDate) {
+      return { status: 'NO_KUNDALI', message: 'Birth details are required before sending personalized daily horoscope.' };
+    }
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayDate = new Date(`${todayStr}T00:00:00.000Z`);
+    const existing = await this.prisma.dailyHoroscopeSmsLog.findUnique({
+      where: { customerProfileId_horoscopeDate: { customerProfileId: profile.id, horoscopeDate: todayDate } },
+    });
+    if (existing) return existing;
+
+    const kundaliChart = calculateVedicKundali({
+      birthDate: profile.kundali.birthDate.toISOString().slice(0, 10),
+      birthTime: profile.kundali.birthTime || '06:00',
+      latitude: Number(profile.kundali.birthLatitude || 18.5204),
+      longitude: Number(profile.kundali.birthLongitude || 73.8567),
+      timezoneOffsetHours: 5.5,
+    });
+    const horoscope = generatePersonalizedDailyHoroscope(kundaliChart);
+    const msgText = `Namaste ${profile.firstName}, Today's DevSutra Horoscope (${profile.kundali.moonSign}): ${horoscope.headline}. ${((horoscope as any).overallSummary || '').slice(0, 110)}`;
+
+    const authKey = process.env.MSG91_AUTH_KEY;
+    const templateId = process.env.MSG91_DAILY_HOROSCOPE_TEMPLATE_ID;
+    let providerStatus = 'PENDING_DLT_CONFIG';
+    let providerResponse: any = { reason: 'MSG91_AUTH_KEY or MSG91_DAILY_HOROSCOPE_TEMPLATE_ID not configured' };
+
+    if (authKey && templateId) {
+      try {
+        const res = await fetch('https://control.msg91.com/api/v5/flow/', {
+          method: 'POST',
+          headers: { authkey: authKey, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            template_id: templateId,
+            short_url: '0',
+            recipients: [{ mobiles: phone.replace(/[^0-9]/g, ''), name: profile.firstName, rashi: profile.kundali.moonSign, summary: horoscope.headline }],
+          }),
+        });
+        providerResponse = await res.json().catch(() => ({ status: res.status }));
+        providerStatus = res.ok ? 'SENT' : 'FAILED';
+      } catch (err: any) {
+        providerStatus = 'FAILED';
+        providerResponse = { error: err?.message || 'Network error' };
+      }
+    }
+
+    return this.prisma.dailyHoroscopeSmsLog.create({
+      data: {
+        customerProfileId: profile.id,
+        phoneNumber: phone,
+        horoscopeDate: todayDate,
+        rashi: profile.kundali.moonSign,
+        messageText: msgText,
+        provider: 'MSG91',
+        providerStatus,
+        providerResponse,
+      },
+    });
+  }
+
+  async getDailySmsLogs(userId: string) {
+    const profile = await this.prisma.customerProfile.findUnique({ where: { userId } });
+    if (!profile) throw new NotFoundException('Customer profile not found.');
+    return this.prisma.dailyHoroscopeSmsLog.findMany({
+      where: { customerProfileId: profile.id },
+      orderBy: { sentAt: 'desc' },
+      take: 30,
     });
   }
 }

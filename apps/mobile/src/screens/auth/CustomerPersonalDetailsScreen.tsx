@@ -16,6 +16,8 @@ import { Button } from '../../components/common/Button';
 import { DevSutraLogo } from '../../components/common/DevSutraLogo';
 import { api } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { AppLanguageCode } from '../../i18n/translations';
 
 interface CustomerPersonalDetailsScreenProps {
   initialFullName?: string;
@@ -32,11 +34,14 @@ export const CustomerPersonalDetailsScreen: React.FC<CustomerPersonalDetailsScre
   onComplete,
   onBack,
 }) => {
-  const { refreshProfile } = useAuth();
+  const { refreshProfile, user } = useAuth();
+  const { language, setLanguage } = useLanguage();
 
   // Personal Fields
   const [fullName, setFullName] = useState(initialFullName);
+  const [email, setEmail] = useState(user?.email && !user.email.endsWith('@phone.devsutra.local') ? user.email : '');
   const [age, setAge] = useState('');
+  const [selectedLang, setSelectedLang] = useState<AppLanguageCode>(language || 'en');
   const [gender, setGender] = useState<GenderType>('Male');
   const [phoneNumber, setPhoneNumber] = useState(() => {
     const digits = (initialPhoneNumber || '').replace(/[^0-9]/g, '');
@@ -72,6 +77,12 @@ export const CustomerPersonalDetailsScreen: React.FC<CustomerPersonalDetailsScre
     // 1. Validate Personal
     if (!trimmedName || trimmedName.length < 2) {
       setError('कृपया तुमचे पूर्ण नाव प्रविष्ट करा (Please enter your full name).');
+      return;
+    }
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('कृपया वैध ईमेल आयडी प्रविष्ट करा (Please enter a valid Email ID).');
       return;
     }
 
@@ -121,7 +132,10 @@ export const CustomerPersonalDetailsScreen: React.FC<CustomerPersonalDetailsScre
         lastName,
         city: trimmedCity,
         state: trimmedState,
-      });
+        email: trimmedEmail,
+        preferredLanguage: selectedLang,
+      } as any);
+      await setLanguage(selectedLang);
 
       // 2. Add Customer Address on Backend
       await api.addAddress({
@@ -208,6 +222,48 @@ export const CustomerPersonalDetailsScreen: React.FC<CustomerPersonalDetailsScre
               autoCapitalize="words"
               editable={!loading}
             />
+
+            <Input
+              label="Email ID (ईमेल) *"
+              placeholder="e.g. devotee@example.com"
+              value={email}
+              onChangeText={(val) => {
+                setEmail(val);
+                setError(null);
+              }}
+              leftIcon="mail-outline"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              editable={!loading}
+            />
+
+            <Text style={styles.genderLabel}>App Language (भाषा निवडा) *</Text>
+            <View style={[styles.genderChipsRow, { marginBottom: 14, flexWrap: 'wrap', gap: 6 }]}>
+              {[
+                { code: 'en' as AppLanguageCode, label: 'English' },
+                { code: 'hi' as AppLanguageCode, label: 'हिन्दी' },
+                { code: 'mr' as AppLanguageCode, label: 'मराठी' },
+                { code: 'gu' as AppLanguageCode, label: 'ગુજરાતી' },
+              ].map((langOpt) => {
+                const isSelected = selectedLang === langOpt.code;
+                return (
+                  <TouchableOpacity
+                    key={langOpt.code}
+                    style={[
+                      styles.genderChip,
+                      { paddingHorizontal: 12, paddingVertical: 8 },
+                      isSelected && styles.genderChipActive,
+                    ]}
+                    onPress={() => setSelectedLang(langOpt.code)}
+                    disabled={loading}
+                  >
+                    <Text style={[styles.genderChipText, isSelected && styles.genderChipTextActive]}>
+                      {langOpt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
 
             {/* Age & Gender Row */}
             <View style={styles.row}>

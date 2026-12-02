@@ -54,6 +54,8 @@ interface CustomerHomeScreenProps {
   onNavigateNotifications?: () => void;
   onNavigateWallet?: () => void;
   onNavigateBookings?: () => void;
+  onNavigateKundaliMatching?: () => void;
+  onNavigatePalmReading?: () => void;
   onOpenDrawer?: () => void;
   onSelectCity: () => void;
   selectedCity?: string;
@@ -71,6 +73,8 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
   onNavigateNotifications,
   onNavigateWallet,
   onNavigateBookings,
+  onNavigateKundaliMatching,
+  onNavigatePalmReading,
   onOpenDrawer,
   onSelectCity,
   selectedCity = 'Pune',
@@ -332,6 +336,59 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
             }
           }}
         />
+
+        {/* 4 Primary Customer Categories */}
+        <View style={{ paddingHorizontal: 16, marginTop: 14, marginBottom: 6 }}>
+          <Text style={{ fontSize: 16, fontWeight: '800', color: colors.textPrimary, marginBottom: 10 }}>
+            DevSutra Primary Categories
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 }}>
+            {[
+              {
+                title: '1. My Horoscope',
+                sub: 'Daily Rashifal & Remedies',
+                icon: 'sparkles' as const,
+                onPress: () => setShowDailyHoroscopeModal(true),
+              },
+              {
+                title: '2. Kundali Matching',
+                sub: '36-Guna Ashtakoot Milan',
+                icon: 'heart-circle' as const,
+                onPress: () => onNavigateKundaliMatching?.(),
+              },
+              {
+                title: '3. Palm Reading',
+                sub: 'Both Hands Life Insights',
+                icon: 'hand-left' as const,
+                onPress: () => onNavigatePalmReading?.(),
+              },
+              {
+                title: '4. Book Pandit',
+                sub: 'Verified Vedic Purohits',
+                icon: 'flame' as const,
+                onPress: () => (onNavigateFindPandits ? onNavigateFindPandits() : onNavigateExplore()),
+              },
+            ].map((cat) => (
+              <TouchableOpacity
+                key={cat.title}
+                onPress={cat.onPress}
+                activeOpacity={0.85}
+                style={{
+                  width: '48%',
+                  backgroundColor: colors.surface,
+                  borderRadius: 14,
+                  padding: 14,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                }}
+              >
+                <Ionicons name={cat.icon} size={22} color={colors.primary} style={{ marginBottom: 6 }} />
+                <Text style={{ fontSize: 14, fontWeight: '800', color: colors.textPrimary }}>{cat.title}</Text>
+                <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>{cat.sub}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
 
         {/* Authentic Indian Vedic Ritual Hero Banner */}
         <View style={styles.heroBannerContainer}>

@@ -53,4 +53,40 @@ export class HoroscopeController {
   ) {
     return this.horoscopeService.markRecommendationSelected(user.id, logId);
   }
+
+  @Post('kundali-matching')
+  @ApiOperation({ summary: 'Calculate genuine 36-Guna Ashtakoot Kundali Matching for two persons and save report' })
+  async calculateKundaliMatching(@CurrentUser() user: any, @Body() body: any) {
+    return this.horoscopeService.calculateAndSaveKundaliMatching(user.id, body);
+  }
+
+  @Get('kundali-matching/history')
+  @ApiOperation({ summary: 'List saved Kundali Matching reports for the authenticated customer' })
+  async getKundaliMatchingHistory(@CurrentUser() user: any) {
+    return this.horoscopeService.getKundaliMatchingHistory(user.id);
+  }
+
+  @Post('palm-reading')
+  @ApiOperation({ summary: 'Analyze uploaded Left and Right palm photos and save reading for customer' })
+  async analyzePalmReading(@CurrentUser() user: any, @Body() body: any) {
+    return this.horoscopeService.analyzeAndSavePalmReading(user.id, body);
+  }
+
+  @Get('palm-reading/history')
+  @ApiOperation({ summary: 'List saved Palm Reading reports for the authenticated customer' })
+  async getPalmReadingHistory(@CurrentUser() user: any) {
+    return this.horoscopeService.getPalmReadingHistory(user.id);
+  }
+
+  @Post('daily-sms/dispatch')
+  @ApiOperation({ summary: 'Dispatch personalized daily horoscope SMS to opted-in customers with verified mobile numbers' })
+  async dispatchDailyHoroscopeSms(@CurrentUser() user: any) {
+    return this.horoscopeService.dispatchDailyHoroscopeSmsForCustomer(user.id);
+  }
+
+  @Get('daily-sms/logs')
+  @ApiOperation({ summary: 'Get daily horoscope SMS delivery tracking logs for the authenticated customer' })
+  async getDailySmsLogs(@CurrentUser() user: any) {
+    return this.horoscopeService.getDailySmsLogs(user.id);
+  }
 }
