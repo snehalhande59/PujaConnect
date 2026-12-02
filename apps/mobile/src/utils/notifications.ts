@@ -41,6 +41,7 @@ export async function requestAndScheduleDailyHoroscope(): Promise<boolean> {
         },
       });
 
+      // Repeating 1-hour notification for logged-in users
       await Notifications.scheduleNotificationAsync({
         content: {
           title: '🌅 आजचे तुमचे राशीभविष्य (Daily Horoscope)',
@@ -48,9 +49,9 @@ export async function requestAndScheduleDailyHoroscope(): Promise<boolean> {
           data: { type: 'DAILY_HOROSCOPE' },
         },
         trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DAILY,
-          hour: 7,
-          minute: 30,
+          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+          seconds: 3600,
+          repeats: true,
         },
       });
     }
