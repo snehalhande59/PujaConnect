@@ -459,6 +459,37 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
                     : language === 'gu'
                     ? `રાશિથી ${tr.houseFromMoon}મું સ્થાન`
                     : `House ${tr.houseFromMoon} from Rashi`;
+                const localizedNote = (() => {
+                  const n = String(tr.note || '');
+                  if (language === 'mr') {
+                    return n
+                      .replace(/Moon transits your (\d+)(?:st|nd|rd|th) house from ([^,]+), supporting emotional clarity\./i, 'चंद्र तुमच्या $2 राशीपासून $1 व्या स्थानातून गोचर करत आहे, ज्यामुळे मानसिक स्पष्टता मिळते.')
+                      .replace(/Sun in ([^ ]+ \([^)]+\)) activates your (\d+)(?:st|nd|rd|th) Lagna house \(House (\d+) from Rashi\)\./i, 'सूर्य $1 मध्ये असून तुमच्या लग्नाच्या $2 व्या स्थानाला (राशीपासून $3 वे स्थान) सक्रिय करत आहे.')
+                      .replace(/Jupiter in ([^ ]+ \([^)]+\)) works from your (\d+)(?:st|nd|rd|th) house, encouraging steady planning\./i, 'गुरू $1 मध्ये तुमच्या $2 व्या स्थानातून कार्यरत असून स्थिर नियोजनास प्रोत्साहन देत आहे.')
+                      .replace(/Venus transits ([^ ]+ \([^)]+\)) \(House (\d+) from Rashi, House (\d+) from Lagna\)\./i, 'शुक्र $1 मधून गोचर करत आहे (राशीपासून $2 वे, लग्नापासून $3 वे स्थान).')
+                      .replace(/Transit Shani in ([^ ]+ \([^)]+\)) \(House (\d+) from Natal Moon\) is outside Sade Sati\./i, '$1 मधील शनि गोचर (जन्मराशीपासून $2 वे स्थान) सध्या साडेसातीच्या बाहेर आहे.')
+                      .replace(/Mars in ([^ ]+ \([^)]+\)) energizes your (\d+)(?:st|nd|rd|th) house from Lagna\./i, 'मंगळ $1 मध्ये तुमच्या लग्नापासून $2 व्या स्थानाला ऊर्जा देत आहे.');
+                  }
+                  if (language === 'hi') {
+                    return n
+                      .replace(/Moon transits your (\d+)(?:st|nd|rd|th) house from ([^,]+), supporting emotional clarity\./i, 'चंद्रमा आपकी $2 राशि से $1वें भाव में गोचर कर रहा है, जिससे मानसिक स्पष्टता मिलती है।')
+                      .replace(/Sun in ([^ ]+ \([^)]+\)) activates your (\d+)(?:st|nd|rd|th) Lagna house \(House (\d+) from Rashi\)\./i, 'सूर्य $1 में आपके लग्न के $2वें भाव (राशि से $3वां भाव) को सक्रिय कर रहा है।')
+                      .replace(/Jupiter in ([^ ]+ \([^)]+\)) works from your (\d+)(?:st|nd|rd|th) house, encouraging steady planning\./i, 'गुरु $1 में आपके $2वें भाव से स्थिर योजना को प्रोत्साहित कर रहा है।')
+                      .replace(/Venus transits ([^ ]+ \([^)]+\)) \(House (\d+) from Rashi, House (\d+) from Lagna\)\./i, 'शुक्र $1 में गोचर कर रहा है (राशि से $2वां, लग्न से $3वां भाव)।')
+                      .replace(/Transit Shani in ([^ ]+ \([^)]+\)) \(House (\d+) from Natal Moon\) is outside Sade Sati\./i, '$1 में शनि गोचर (जन्म राशि से $2वां भाव) साढ़ेसाती से बाहर है।')
+                      .replace(/Mars in ([^ ]+ \([^)]+\)) energizes your (\d+)(?:st|nd|rd|th) house from Lagna\./i, 'मंगल $1 में आपके लग्न से $2वें भाव को ऊर्जा दे रहा है।');
+                  }
+                  if (language === 'gu') {
+                    return n
+                      .replace(/Moon transits your (\d+)(?:st|nd|rd|th) house from ([^,]+), supporting emotional clarity\./i, 'ચંદ્ર તમારી $2 રાશિથી $1મા સ્થાનમાં ગોચર કરી રહ્યો છે, જેનાથી માનસિક સ્પષ્ટતા મળે છે.')
+                      .replace(/Sun in ([^ ]+ \([^)]+\)) activates your (\d+)(?:st|nd|rd|th) Lagna house \(House (\d+) from Rashi\)\./i, 'સૂર્ય $1 માં તમારા લગ્નના $2મા સ્થાનને (રાશિથી $3મું સ્થાન) સક્રિય કરે છે.')
+                      .replace(/Jupiter in ([^ ]+ \([^)]+\)) works from your (\d+)(?:st|nd|rd|th) house, encouraging steady planning\./i, 'ગુરુ $1 માં તમારા $2મા સ્થાનથી સ્થિર આયોજનને પ્રોત્સાહન આપે છે.')
+                      .replace(/Venus transits ([^ ]+ \([^)]+\)) \(House (\d+) from Rashi, House (\d+) from Lagna\)\./i, 'શુક્ર $1 માં ગોચર કરી રહ્યો છે (રાશિથી $2મું, લગ્નથી $3મું સ્થાન).')
+                      .replace(/Transit Shani in ([^ ]+ \([^)]+\)) \(House (\d+) from Natal Moon\) is outside Sade Sati\./i, '$1 માં શનિ ગોચર (જન્મ રાશિથી $2મું સ્થાન) સાડાસાતીની બહાર છે.')
+                      .replace(/Mars in ([^ ]+ \([^)]+\)) energizes your (\d+)(?:st|nd|rd|th) house from Lagna\./i, 'મંગળ $1 માં તમારા લગ્નથી $2મા સ્થાનને ઊર્જા આપે છે.');
+                  }
+                  return n;
+                })();
                 return (
                 <View key={tr.planet} style={styles.transitRow}>
                   <View style={styles.transitTop}>
@@ -479,15 +510,7 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
                   <Text style={styles.transitSign}>
                     {tr.transitSign} • {houseLabel}
                   </Text>
-                  <Text style={styles.aspectText}>
-                    {language === 'mr'
-                      ? `${tr.label} सध्या ${tr.transitSign} राशीत (${houseLabel}) भ्रमण करत आहे.`
-                      : language === 'hi'
-                      ? `${tr.label} अभी ${tr.transitSign} राशि में (${houseLabel}) गोचर कर रहे हैं।`
-                      : language === 'gu'
-                      ? `${tr.label} હાલ ${tr.transitSign} રાશિમાં (${houseLabel}) ગોચર કરી રહ્યા છે.`
-                      : tr.note}
-                  </Text>
+                  <Text style={styles.aspectText}>{localizedNote}</Text>
                 </View>
                 );
               })}
