@@ -12,7 +12,8 @@ export class OrdersService {
     userId: string,
     shippingAddressId?: string,
     paymentDetails?: any,
-    directItems?: Array<{ productId: string; quantity: number }>,
+    directItems?: Array<{ productId: string; variantId?: string; quantity: number }>,
+    couponCode?: string,
   ) {
     // 1. Ensure customer profile exists
     let customer = await this.prisma.customerProfile.findUnique({

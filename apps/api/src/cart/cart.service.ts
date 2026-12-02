@@ -35,24 +35,43 @@ export class CartService {
     const cart = await this.getOrCreateCart(userId);
     const items = await this.prisma.cartItem.findMany({
       where: { cartId: cart.id },
-      include: { product: true },
+      include: { product: true, variant: true },
       orderBy: { createdAt: 'desc' },
     });
 
-    const subtotal = items.reduce(
-      (sum, item) => sum + Number(item.product.discountPrice || item.product.price) * item.quantity,
-      0,
-    );
+    let subtotal = 0;
+    let gstAmount = 0;
+    let shippingFee = 0;
+
+    for (const item of items) {
+      const unitPrice = Number(
+        item.variant
+          ? item.variant.discountPrice ?? item.variant.price
+          : item.product.discountPrice ?? item.product.price,
+      );
+      const lineTotal = unitPrice * item.quantity;
+      subtotal += lineTotal;
+      gstAmount += (lineTotal * Number(item.product.gstRate || 0)) / 100;
+      shippingFee = Math.max(shippingFee, Number(item.product.shippingFee || 0));
+    }
+
+    subtotal = Math.round(subtotal * 100) / 100;
+    gstAmount = Math.round(gstAmount * 100) / 100;
+    shippingFee = Math.round(shippingFee * 100) / 100;
+    const totalAmount = Math.round((subtotal + gstAmount + shippingFee) * 100) / 100;
 
     return {
       cartId: cart.id,
       items,
       totalItems: items.reduce((sum, item) => sum + item.quantity, 0),
       subtotal,
+      gstAmount,
+      shippingFee,
+      totalAmount,
     };
   }
 
-  async addItem(userId: string, productId: string, quantity: number = 1) {
+  async addItem(userId: string, productId: string, quantity: number = 1, variantId?: string) {
     if (quantity <= 0) throw new BadRequestException('Quantity must be greater than 0');
 
     const cart = await this.getOrCreateCart(userId);
@@ -61,18 +80,34 @@ export class CartService {
       throw new NotFoundException('Product not found or unavailable.');
     }
 
-    const existingItem = await this.prisma.cartItem.findUnique({
-      where: { cartId_productId: { cartId: cart.id, productId } },
+    let availableStock = product.stockQuantity;
+    if (variantId) {
+      const variant = await this.prisma.productVariant.findFirst({
+        where: { id: variantId, productId, isActive: true },
+      });
+      if (!variant) {
+        throw new BadRequestException('Selected variant does not belong to this product or is inactive.');
+      }
+      availableStock = variant.stockQuantity;
+    }
+
+    const existingItem = await this.prisma.cartItem.findFirst({
+      where: { cartId: cart.id, productId, variantId: variantId ?? null },
     });
+
+    const newQuantity = (existingItem?.quantity || 0) + quantity;
+    if (availableStock < newQuantity) {
+      throw new BadRequestException(`Only ${availableStock} unit(s) available in stock.`);
+    }
 
     if (existingItem) {
       await this.prisma.cartItem.update({
         where: { id: existingItem.id },
-        data: { quantity: existingItem.quantity + quantity },
+        data: { quantity: newQuantity },
       });
     } else {
       await this.prisma.cartItem.create({
-        data: { cartId: cart.id, productId, quantity },
+        data: { cartId: cart.id, productId, variantId: variantId ?? null, quantity },
       });
     }
 

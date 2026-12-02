@@ -35,6 +35,7 @@ enum PaymentStatus {
   PENDING
   SUCCESS
   FAILED
+  PARTIALLY_REFUNDED
   REFUNDED
 }
 
@@ -46,10 +47,14 @@ enum PaymentMethod {
 enum OrderStatus {
   PENDING
   CONFIRMED
+  PROCESSING
+  PACKED
   SHIPPED
   OUT_FOR_DELIVERY
   DELIVERED
   CANCELLED
+  REFUND_INITIATED
+  REFUNDED
 }
 
 enum TicketStatus {
@@ -136,6 +141,7 @@ model CustomerProfile {
   kundaliMatchings   KundaliMatchingReport[]
   palmReadings       PalmReadingReport[]
   dailySmsLogs       DailyHoroscopeSmsLog[]
+  wishlistItems      WishlistItem[]
 }
 
 model CustomerKundali {
@@ -482,10 +488,30 @@ model Payment {
 
   booking           Booking?      @relation(fields: [bookingId], references: [id])
   order             Order?        @relation(fields: [orderId], references: [id])
+  refunds           Refund[]
 
   @@index([paymentNumber])
   @@index([razorpayOrderId])
   @@index([paymentStatus])
+}
+
+model Refund {
+  id               String    @id @default(uuid()) @db.Uuid
+  paymentId        String    @db.Uuid
+  razorpayRefundId String    @unique
+  amount           Decimal   @db.Decimal(10, 2)
+  currency         String    @default("INR")
+  status           String    @default("PENDING")
+  reason           String?
+  webhookEventId   String?   @unique
+  processedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  payment          Payment   @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId])
+  @@index([status])
 }
 
 model Product {
@@ -498,6 +524,14 @@ model Product {
   discountPrice Decimal?    @db.Decimal(10, 2)
   stockQuantity Int         @default(0)
   images        String[]
+  productType       String?
+  subCategory       String?
+  gstRate           Decimal          @default(0.00) @db.Decimal(5, 2)
+  shippingFee       Decimal          @default(0.00) @db.Decimal(10, 2)
+  deliveryEstimate  String?
+  awaitingImage     Boolean          @default(false)
+  planetAssociation String?
+  metadata          Json?
   isActive      Boolean     @default(true)
   isDeleted     Boolean     @default(false)
   deletedAt     DateTime?
@@ -506,9 +540,46 @@ model Product {
 
   cartItems     CartItem[]
   orderItems    OrderItem[]
+  variants      ProductVariant[]
+  wishlistItems WishlistItem[]
 
   @@index([category])
   @@index([slug])
+  @@index([productType])
+}
+
+model ProductVariant {
+  id            String      @id @default(uuid()) @db.Uuid
+  productId     String      @db.Uuid
+  name          String
+  sku           String?     @unique
+  price         Decimal     @db.Decimal(10, 2)
+  discountPrice Decimal?    @db.Decimal(10, 2)
+  stockQuantity Int         @default(0)
+  attributes    Json?
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  product       Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  cartItems     CartItem[]
+  orderItems    OrderItem[]
+
+  @@unique([id, productId])
+  @@index([productId])
+}
+
+model WishlistItem {
+  id                String          @id @default(uuid()) @db.Uuid
+  customerProfileId String          @db.Uuid
+  productId         String          @db.Uuid
+  createdAt         DateTime        @default(now())
+
+  customerProfile   CustomerProfile @relation(fields: [customerProfileId], references: [id], onDelete: Cascade)
+  product           Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([customerProfileId, productId])
+  @@index([customerProfileId])
 }
 
 model Cart {
@@ -525,14 +596,16 @@ model CartItem {
   id        String   @id @default(uuid()) @db.Uuid
   cartId    String   @db.Uuid
   productId String   @db.Uuid
+  variantId String?  @db.Uuid
   quantity  Int      @default(1)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variant   ProductVariant? @relation(fields: [variantId, productId], references: [id, productId], onDelete: Restrict)
 
-  @@unique([cartId, productId])
+  @@unique([cartId, productId, variantId])
 }
 
 model Order {
@@ -546,6 +619,8 @@ model Order {
   discountAmount    Decimal         @default(0.00) @db.Decimal(10, 2)
   totalAmount       Decimal         @db.Decimal(10, 2)
   status            OrderStatus     @default(PENDING)
+  paymentStatus     PaymentStatus   @default(PENDING)
+  couponCode        String?
   trackingNumber    String?
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
@@ -561,16 +636,19 @@ model Order {
 }
 
 model OrderItem {
-  id         String   @id @default(uuid()) @db.Uuid
-  orderId    String   @db.Uuid
-  productId  String   @db.Uuid
-  quantity   Int      @default(1)
-  unitPrice  Decimal  @db.Decimal(10, 2)
-  totalPrice Decimal  @db.Decimal(10, 2)
-  createdAt  DateTime @default(now())
+  id          String   @id @default(uuid()) @db.Uuid
+  orderId     String   @db.Uuid
+  productId   String   @db.Uuid
+  variantId   String?  @db.Uuid
+  variantName String?
+  quantity    Int      @default(1)
+  unitPrice   Decimal  @db.Decimal(10, 2)
+  totalPrice  Decimal  @db.Decimal(10, 2)
+  createdAt   DateTime @default(now())
 
-  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product    Product  @relation(fields: [productId], references: [id])
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product     Product  @relation(fields: [productId], references: [id])
+  variant     ProductVariant? @relation(fields: [variantId, productId], references: [id, productId], onDelete: Restrict)
 }
 
 model Review {

@@ -96,37 +96,57 @@ export class ProductsService implements OnModuleInit {
     }
   }
 
-  async findAll(params?: { category?: string; search?: string }) {
+  async findAll(params?: {
+    productType?: string;
+    category?: string;
+    subCategory?: string;
+    search?: string;
+    planet?: string;
+    sort?: string;
+  }) {
     const where: Prisma.ProductWhereInput = {
       isActive: true,
       isDeleted: false,
     };
 
+    if (params?.productType) {
+      where.productType = params.productType.trim().toUpperCase();
+    }
+
     if (params?.category && params.category !== 'All' && params.category !== 'All Categories') {
       where.category = { contains: params.category.trim(), mode: 'insensitive' };
+    }
+
+    if (params?.subCategory) {
+      where.subCategory = { contains: params.subCategory.trim(), mode: 'insensitive' };
+    }
+
+    if (params?.planet) {
+      where.planetAssociation = { contains: params.planet.trim(), mode: 'insensitive' };
     }
 
     if (params?.search) {
       where.OR = [
         { name: { contains: params.search.trim(), mode: 'insensitive' } },
         { description: { contains: params.search.trim(), mode: 'insensitive' } },
+        { category: { contains: params.search.trim(), mode: 'insensitive' } },
       ];
     }
 
-    let products = await this.prisma.product.findMany({
+    let orderBy: Prisma.ProductOrderByWithRelationInput = { createdAt: 'desc' };
+    if (params?.sort === 'price_asc') orderBy = { price: 'asc' };
+    else if (params?.sort === 'price_desc') orderBy = { price: 'desc' };
+
+    return this.prisma.product.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
+      include: {
+        variants: {
+          where: { isActive: true },
+          orderBy: { price: 'asc' },
+        },
+      },
+      orderBy,
     });
-
-    if (products.length === 0 && !params?.search) {
-      await this.ensureDefaultProducts();
-      products = await this.prisma.product.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-      });
-    }
-
-    return products;
   }
 
   async findByIdOrSlug(idOrSlug: string) {
@@ -136,6 +156,12 @@ export class ProductsService implements OnModuleInit {
       where: isUuid
         ? { id: idOrSlug, isActive: true, isDeleted: false }
         : { slug: idOrSlug, isActive: true, isDeleted: false },
+      include: {
+        variants: {
+          where: { isActive: true },
+          orderBy: { price: 'asc' },
+        },
+      },
     });
 
     if (!product) {
@@ -143,5 +169,47 @@ export class ProductsService implements OnModuleInit {
     }
 
     return product;
+  }
+
+  async getWishlist(userId: string) {
+    const customer = await this.prisma.customerProfile.findUnique({ where: { userId } });
+    if (!customer) return [];
+    return this.prisma.wishlistItem.findMany({
+      where: { customerProfileId: customer.id },
+      include: {
+        product: {
+          include: {
+            variants: { where: { isActive: true }, orderBy: { price: 'asc' } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async addToWishlist(userId: string, productId: string) {
+    const customer = await this.prisma.customerProfile.findUnique({ where: { userId } });
+    if (!customer) throw new NotFoundException('Customer profile not found.');
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, isActive: true, isDeleted: false },
+    });
+    if (!product) throw new NotFoundException('Product not found.');
+
+    await this.prisma.wishlistItem.upsert({
+      where: { customerProfileId_productId: { customerProfileId: customer.id, productId } },
+      update: {},
+      create: { customerProfileId: customer.id, productId },
+    });
+
+    return this.getWishlist(userId);
+  }
+
+  async removeFromWishlist(userId: string, productId: string) {
+    const customer = await this.prisma.customerProfile.findUnique({ where: { userId } });
+    if (!customer) return [];
+    await this.prisma.wishlistItem.deleteMany({
+      where: { customerProfileId: customer.id, productId },
+    });
+    return this.getWishlist(userId);
   }
 }

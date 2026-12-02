@@ -23,16 +23,23 @@ export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
   @Post()
-  @ApiOperation({ summary: 'Checkout and place order from cart with payment recording' })
+  @ApiOperation({ summary: 'Checkout and place order from cart or direct items (server-side pricing & stock)' })
   async createOrder(
     @CurrentUser() user: any,
-    @Body() body: { shippingAddressId?: string; paymentDetails?: any; items?: Array<{ productId: string; quantity: number }> },
+    @Body()
+    body: {
+      shippingAddressId?: string;
+      couponCode?: string;
+      paymentDetails?: any;
+      items?: Array<{ productId: string; variantId?: string; quantity: number }>;
+    },
   ) {
     return this.ordersService.createOrderFromCart(
       user.id,
       body.shippingAddressId,
       body.paymentDetails,
       body.items,
+      body.couponCode,
     );
   }
 

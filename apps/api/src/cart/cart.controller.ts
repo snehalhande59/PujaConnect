@@ -33,13 +33,14 @@ export class CartController {
   }
 
   @Post('items')
-  @ApiOperation({ summary: 'Add product to cart' })
+  @ApiOperation({ summary: 'Add product (and optional variant) to cart' })
   async addItem(
     @CurrentUser() user: any,
     @Body('productId', ParseUUIDPipe) productId: string,
     @Body('quantity') quantity?: number,
+    @Body('variantId') variantId?: string,
   ) {
-    return this.cartService.addItem(user.id, productId, quantity || 1);
+    return this.cartService.addItem(user.id, productId, quantity || 1, variantId);
   }
 
   @Patch('items/:id')
