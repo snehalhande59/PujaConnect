@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
+import { useLanguage } from '../../context/LanguageContext';
 import { useCart } from '../../context/CartContext';
 import { api } from '../../api/client';
 import { Address } from '../../types';
@@ -34,6 +35,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   onNavigateOrders,
   onContinueShopping,
 }) => {
+  const { language } = useLanguage();
   const { cart, itemCount, updateQuantity, removeItem, clearCart } = useCart();
   const insets = useSafeAreaInsets();
   const headerPaddingTop = Platform.OS === 'android'
@@ -163,7 +165,15 @@ export const CartScreen: React.FC<CartScreenProps> = ({
           <View style={styles.emptyCircle}>
             <Ionicons name="cart-outline" size={48} color={colors.primary} />
           </View>
-          <Text style={styles.emptyTitle}>Your Sacred Cart is Empty</Text>
+          <Text style={styles.emptyTitle}>
+            {language === 'mr'
+              ? 'तुमची पूजा पिशवी रिकामी आहे'
+              : language === 'hi'
+              ? 'आपका पूजा कार्ट खाली है'
+              : language === 'gu'
+              ? 'તમારું પૂજા કાર્ટ ખાલી છે'
+              : 'Your Sacred Cart is Empty'}
+          </Text>
           <Text style={styles.emptySubtitle}>
             Add pure havan samagri, holy water, diya kits or puja ingredients to proceed.
           </Text>
