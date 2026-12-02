@@ -523,6 +523,44 @@ export class HoroscopeService {
       kundali: chart,
       horoscope,
       recommendations,
+      recommendedProducts: await (async () => {
+        const planets = Array.from(
+          new Set(
+            recommendations
+              .map((r: any) => String(r.planet || '').trim())
+              .filter(Boolean),
+          ),
+        );
+        if (planets.length === 0) return [];
+        const products = await this.prisma.product.findMany({
+          where: {
+            isActive: true,
+            isDeleted: false,
+            awaitingImage: false,
+            productType: { in: ['GEMSTONE', 'RUDRAKSHA', 'PUJA_KIT'] },
+            OR: planets.map((planet) => ({
+              planetAssociation: { contains: planet, mode: 'insensitive' as const },
+            })),
+          },
+          include: {
+            variants: { where: { isActive: true }, orderBy: { price: 'asc' } },
+          },
+          take: 6,
+        });
+        return products.map((prod) => {
+          const matchedRec = recommendations.find((r: any) =>
+            String(prod.planetAssociation || '')
+              .toLowerCase()
+              .includes(String(r.planet || '').toLowerCase()),
+          );
+          return {
+            product: prod,
+            planet: matchedRec?.planet || prod.planetAssociation,
+            reason: matchedRec?.reason || matchedRec?.astrologicalExplanation || 'Based on your Kundali planetary placements.',
+            kundaliFactors: matchedRec?.kundaliFactors || [],
+          };
+        });
+      })(),
     };
   }
 

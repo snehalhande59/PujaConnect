@@ -762,10 +762,21 @@ export const api = {
   },
 
   // --- STORE & PRODUCTS ---
-  async getProducts(params?: { category?: string; search?: string }): Promise<Product[]> {
+  async getProducts(params?: {
+    productType?: string;
+    category?: string;
+    subCategory?: string;
+    planet?: string;
+    search?: string;
+    sort?: string;
+  }): Promise<Product[]> {
     const query = new URLSearchParams();
+    if (params?.productType) query.append('productType', params.productType);
     if (params?.category) query.append('category', params.category);
+    if (params?.subCategory) query.append('subCategory', params.subCategory);
+    if (params?.planet) query.append('planet', params.planet);
     if (params?.search) query.append('search', params.search);
+    if (params?.sort) query.append('sort', params.sort);
     const qs = query.toString();
     return apiRequest<Product[]>(`/products${qs ? `?${qs}` : ''}`);
   },
@@ -779,11 +790,23 @@ export const api = {
     return apiRequest<Cart>('/cart');
   },
 
-  async addToCart(productId: string, quantity: number = 1): Promise<Cart> {
+  async addToCart(productId: string, quantity: number = 1, variantId?: string): Promise<Cart> {
     return apiRequest<Cart>('/cart/items', {
       method: 'POST',
-      body: JSON.stringify({ productId, quantity }),
+      body: JSON.stringify({ productId, quantity, ...(variantId ? { variantId } : {}) }),
     });
+  },
+
+  async getWishlist(): Promise<any[]> {
+    return apiRequest<any[]>('/products/wishlist/me');
+  },
+
+  async addToWishlist(productId: string): Promise<any[]> {
+    return apiRequest<any[]>(`/products/${productId}/wishlist`, { method: 'POST' });
+  },
+
+  async removeFromWishlist(productId: string): Promise<any[]> {
+    return apiRequest<any[]>(`/products/${productId}/wishlist`, { method: 'DELETE' });
   },
 
   async updateCartItem(id: string, quantity: number): Promise<Cart> {
