@@ -184,8 +184,6 @@ export class SmsService {
         widgetId: this.msg91WidgetId,
         tokenAuth: this.msg91WidgetTokenAuth,
         identifier: mobileNumber,
-        otp_length: 4,
-        otpLength: 4,
       };
 
       const headers: Record<string, string> = {

@@ -208,8 +208,6 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
 
         const sdkRes = await OTPWidget.sendOTP({
           identifier: sdkIdentifier,
-          otp_length: 4,
-          otpLength: 4,
         });
 
         if (
