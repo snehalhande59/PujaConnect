@@ -15,6 +15,15 @@ export async function requestAndScheduleDailyHoroscope(): Promise<boolean> {
   try {
     if (Platform.OS === 'web') return false;
 
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('default', {
+        name: 'DevSutra Daily Horoscope',
+        importance: Notifications.AndroidImportance.MAX,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: '#8B2635',
+      });
+    }
+
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
     if (existingStatus !== 'granted') {
