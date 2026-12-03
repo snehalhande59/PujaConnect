@@ -55,6 +55,7 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
   const [data, setData] = useState<any>(null);
   const [editingBirth, setEditingBirth] = useState(false);
   const [activeTab, setActiveTab] = useState<'today' | 'transits' | 'chart'>('today');
+  const [chartStyle, setChartStyle] = useState<'north' | 'south'>('north');
 
   const [fullName, setFullName] = useState('');
   const [birthDate, setBirthDate] = useState('');
@@ -522,6 +523,113 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
               <Text style={styles.chartMetaLine}>
                 Manglik: {kundali.manglikDosh?.status} • Sade Sati: {kundali.sadeSati?.phase}
               </Text>
+
+              {(data as any)?.dasha && (
+                <View style={{ backgroundColor: '#FFFBEB', borderRadius: 10, padding: 10, marginBottom: 10, borderWidth: 1, borderColor: '#FDE68A' }}>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#92400E', marginBottom: 4 }}>
+                    ⏳ Vimshottari Dasha ({(data as any).dasha.birthNakshatra})
+                  </Text>
+                  <Text style={{ fontSize: 12, color: '#1E293B', fontWeight: '600' }}>
+                    Mahadasha: {(data as any).dasha.currentMahadasha?.lord} ({(data as any).dasha.currentMahadasha?.startDate} → {(data as any).dasha.currentMahadasha?.endDate})
+                  </Text>
+                  <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                    Antardasha: {(data as any).dasha.currentAntardasha?.lord} • Pratyantardasha: {(data as any).dasha.currentPratyantardasha?.lord}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                    Birth Balance: {(data as any).dasha.balanceYearsAtBirth} yrs ({(data as any).dasha.nakshatraLord})
+                  </Text>
+                </View>
+              )}
+
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#1E293B' }}>
+                  {chartStyle === 'north' ? 'North Indian (Bhava) Chart' : 'South Indian (Rashi) Chart'}
+                </Text>
+                <View style={{ flexDirection: 'row', backgroundColor: '#F1F5F9', borderRadius: 8, padding: 2 }}>
+                  <TouchableOpacity
+                    onPress={() => setChartStyle('north')}
+                    style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: chartStyle === 'north' ? colors.primary : 'transparent' }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: chartStyle === 'north' ? '#FFFFFF' : '#475569' }}>North</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setChartStyle('south')}
+                    style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: chartStyle === 'south' ? colors.primary : 'transparent' }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: chartStyle === 'south' ? '#FFFFFF' : '#475569' }}>South</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+                {Array.from({ length: 12 }, (_, idx) => idx + 1).map((hNum) => {
+                  const housePlanets = (kundali.planets || []).filter((p: any) =>
+                    chartStyle === 'north' ? p.house === hNum : p.signIndex === hNum - 1,
+                  );
+                  return (
+                    <View
+                      key={hNum}
+                      style={{
+                        width: '23%',
+                        backgroundColor: hNum === 1 ? '#FEF2F2' : '#F8FAFC',
+                        borderWidth: 1,
+                        borderColor: hNum === 1 ? '#FECACA' : '#E2E8F0',
+                        borderRadius: 8,
+                        padding: 6,
+                        minHeight: 52,
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: '800', color: hNum === 1 ? '#991B1B' : '#64748B' }}>
+                        {chartStyle === 'north'
+                          ? hNum === 1
+                            ? 'H1 (Lagna)'
+                            : `H${hNum}`
+                          : `R${hNum}`}
+                      </Text>
+                      <Text style={{ fontSize: 10, color: '#0F172A', fontWeight: '600', marginTop: 2 }}>
+                        {housePlanets.length > 0
+                          ? housePlanets.map((p: any) => p.planet.slice(0, 2)).join(', ')
+                          : '—'}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+
+              {Array.isArray((data as any)?.doshasAndYogas) && (data as any).doshasAndYogas.length > 0 && (
+                <View style={{ marginBottom: 10, gap: 6 }}>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#1E293B' }}>
+                    ⚖️ Dosha & Yoga Analysis
+                  </Text>
+                  {(data as any).doshasAndYogas.map((dy: any) => (
+                    <View
+                      key={dy.name}
+                      style={{
+                        backgroundColor: '#F8FAFC',
+                        borderRadius: 8,
+                        padding: 8,
+                        borderWidth: 1,
+                        borderColor: '#E2E8F0',
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>{dy.name}</Text>
+                        <Text
+                          style={{
+                            fontSize: 10,
+                            fontWeight: '800',
+                            color: dy.status === 'CONFIRMED' ? '#B45309' : dy.status === 'INCONCLUSIVE' ? '#64748B' : '#15803D',
+                          }}
+                        >
+                          {dy.status}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>{dy.summary}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
               {(kundali.planets || []).map((pl: any) => (
                 <View key={pl.planet} style={styles.planetRow}>
                   <Text style={styles.planetName}>{pl.label}</Text>
