@@ -3031,10 +3031,26 @@ export class AdminService {
   }
 
   async updateOrderStatus(id: string, status: OrderStatus) {
-    return this.prisma.order.update({
+    const updated = await this.prisma.order.update({
       where: { id },
       data: { status },
+      include: { customerProfile: { select: { userId: true } } },
     });
+
+    if (updated.customerProfile?.userId) {
+      await this.prisma.notification
+        .create({
+          data: {
+            userId: updated.customerProfile.userId,
+            title: `Order ${status.replace(/_/g, ' ')}`,
+            message: `Your DevSutra order #${updated.orderNumber} status has been updated to ${status.replace(/_/g, ' ')}.`,
+            type: 'ORDER_UPDATE',
+          },
+        })
+        .catch(() => {});
+    }
+
+    return updated;
   }
 
   async updateOrderTracking(id: string, trackingNumber: string) {
