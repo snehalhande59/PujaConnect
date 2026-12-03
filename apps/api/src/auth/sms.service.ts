@@ -190,6 +190,9 @@ export class SmsService {
         'Content-Type': 'application/json',
         Accept: 'application/json',
       };
+      if (this.msg91AuthKey) {
+        headers['authkey'] = this.msg91AuthKey;
+      }
 
       let data: any = null;
       let lastError = '';
@@ -340,6 +343,9 @@ export class SmsService {
         'Content-Type': 'application/json',
         Accept: 'application/json',
       };
+      if (this.msg91AuthKey) {
+        headers['authkey'] = this.msg91AuthKey;
+      }
       const authKeyToUse = this.msg91AuthKey || '295404AJalkFMerGjU5d8822cb';
       if (authKeyToUse) {
         headers['authkey'] = authKeyToUse;
@@ -684,6 +690,9 @@ export class SmsService {
         'Content-Type': 'application/json',
         Accept: 'application/json',
       };
+      if (this.msg91AuthKey) {
+        headers['authkey'] = this.msg91AuthKey;
+      }
       const authKeyToUse = this.msg91AuthKey || this.msg91WidgetTokenAuth;
       if (authKeyToUse) {
         headers['authkey'] = authKeyToUse;
