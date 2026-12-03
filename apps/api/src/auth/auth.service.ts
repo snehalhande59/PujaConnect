@@ -539,8 +539,8 @@ export class AuthService {
         );
       }
 
-      // Generate cryptographically secure 6-digit OTP
-      const rawOtp = crypto.randomInt(100000, 1000000).toString();
+      // Generate cryptographically secure 4-digit OTP
+      const rawOtp = crypto.randomInt(1000, 10000).toString();
       const otpHash = this.smsService.hashOtp(rawOtp);
       const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
 
