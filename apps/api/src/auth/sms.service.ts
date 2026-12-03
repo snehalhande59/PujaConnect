@@ -177,23 +177,19 @@ export class SmsService {
 
     try {
       const endpoints = [
-        'https://control.msg91.com/api/v5/widget/sendOtp',
         'https://api.msg91.com/api/v5/widget/sendOtp',
       ];
+      const cleanIdentifier = mobileNumber.replace(/^\+/, '');
       const body = {
         widgetId: this.msg91WidgetId,
         tokenAuth: this.msg91WidgetTokenAuth,
-        identifier: mobileNumber,
+        identifier: cleanIdentifier,
       };
 
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         Accept: 'application/json',
       };
-      const authKeyToUse = this.msg91AuthKey || '295404AJalkFMerGjU5d8822cb';
-      if (authKeyToUse) {
-        headers['authkey'] = authKeyToUse;
-      }
 
       let data: any = null;
       let lastError = '';
