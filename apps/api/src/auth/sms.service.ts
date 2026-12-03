@@ -27,20 +27,13 @@ export class SmsService {
   private readonly twilioFrom = process.env.TWILIO_PHONE_NUMBER || '';
   private readonly twilioVerifySid = process.env.TWILIO_VERIFY_SERVICE_SID || '';
 
-  private readonly msg91AuthKey = (
-    process.env.MSG91_AUTH_KEY && !process.env.MSG91_AUTH_KEY.startsWith('591944')
-      ? process.env.MSG91_AUTH_KEY
-      : '295404AJalkFMerGjU5d8822cb'
-  ).trim();
-  private readonly msg91WidgetId = (
-    process.env.MSG91_WIDGET_ID ||
-    '366b7a694f47303732323236'
-  ).trim();
+  private readonly msg91AuthKey = (process.env.MSG91_AUTH_KEY || '').trim();
+  private readonly msg91WidgetId = (process.env.MSG91_WIDGET_ID || '').trim();
   private readonly msg91WidgetTokenAuth = (
     process.env.MSG91_WIDGET_TOKEN_AUTH ||
     process.env.MSG91_TOKEN_AUTH ||
     process.env.WIDGET_TOKEN_AUTH ||
-    '295404TnCaCSX6Dohd6b07ff1bP1'
+    ''
   ).trim();
   private readonly msg91TemplateId =
     process.env.MSG91_TEMPLATE_ID ||
