@@ -673,20 +673,20 @@ export const RootNavigator: React.FC = () => {
             </Text>
           </TouchableOpacity>
 
-          {/* Tab 2: Muhurth */}
+          {/* Tab 2: Wallet */}
           <TouchableOpacity
             style={styles.navItem}
-            onPress={() => setCustomerTab('muhurth')}
+            onPress={() => setCustomerTab('wallet')}
           >
             <Ionicons
-              name={customerTab === 'muhurth' ? 'calendar' : 'calendar-outline'}
+              name={customerTab === 'wallet' ? 'wallet' : 'wallet-outline'}
               size={22}
-              color={customerTab === 'muhurth' ? colors.primary : '#5C4A42'}
+              color={customerTab === 'wallet' ? colors.primary : '#5C4A42'}
             />
             <Text
-              style={[styles.navText, customerTab === 'muhurth' && styles.navTextActive]}
+              style={[styles.navText, customerTab === 'wallet' && styles.navTextActive]}
             >
-              {t('tab_muhurth')}
+              {t('tab_wallet')}
             </Text>
           </TouchableOpacity>
 
@@ -724,20 +724,18 @@ export const RootNavigator: React.FC = () => {
             </Text>
           </TouchableOpacity>
 
-          {/* Tab 5: Wallet */}
+          {/* Tab 5: Profile */}
           <TouchableOpacity
             style={styles.navItem}
-            onPress={() => setCustomerTab('wallet')}
+            onPress={() => setCustomerDetailView({ type: 'profile' })}
           >
             <Ionicons
-              name={customerTab === 'wallet' ? 'wallet' : 'wallet-outline'}
+              name="person-outline"
               size={22}
-              color={customerTab === 'wallet' ? colors.primary : '#5C4A42'}
+              color="#5C4A42"
             />
-            <Text
-              style={[styles.navText, customerTab === 'wallet' && styles.navTextActive]}
-            >
-              {t('tab_wallet')}
+            <Text style={styles.navText}>
+              {t('profile_title') || 'Profile'}
             </Text>
           </TouchableOpacity>
         </View>
