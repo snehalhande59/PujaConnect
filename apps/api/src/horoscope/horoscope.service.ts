@@ -158,12 +158,39 @@ export class HoroscopeService {
       }
     }
 
-    const coords = resolveBirthCoordinates(
+    let coords = resolveBirthCoordinates(
       birthPlaceStr,
       input.birthLatitude,
       input.birthLongitude,
       input.birthTimezone,
     );
+
+    if (!input.birthLatitude && !input.birthLongitude && birthPlaceStr) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3000);
+        const geoRes = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(birthPlaceStr)}`,
+          {
+            headers: { 'User-Agent': 'DevSutraApp/1.0 (https://devsutra.in)' },
+            signal: controller.signal,
+          },
+        );
+        clearTimeout(timer);
+        if (geoRes.ok) {
+          const geoData = (await geoRes.json()) as any[];
+          if (Array.isArray(geoData) && geoData[0]?.lat && geoData[0]?.lon) {
+            coords = {
+              ...coords,
+              latitude: Number(parseFloat(geoData[0].lat).toFixed(4)),
+              longitude: Number(parseFloat(geoData[0].lon).toFixed(4)),
+            };
+          }
+        }
+      } catch {
+        // Fallback to resolveBirthCoordinates if geocoding times out
+      }
+    }
 
     const chart = calculateVedicKundali({
       birthDate: birthDateStr,
