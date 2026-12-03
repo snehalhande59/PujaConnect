@@ -250,6 +250,36 @@ export class SmsService {
         this.logger.error(
           `[MSG91 Widget] sendOtp failed for ${maskedPhone} | kind=${failureKind} | httpStatus=${lastStatus ?? 'N/A'} | validJson=${isValidJson}`,
         );
+
+        // Server-side fallback to official MSG91 v5 OTP API when Widget endpoint rejects server IP (e.g. HTTP 403)
+        if (this.msg91AuthKey) {
+          try {
+            const v5Res = await fetch('https://control.msg91.com/api/v5/otp', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                authkey: this.msg91AuthKey,
+              },
+              body: JSON.stringify({
+                mobile: cleanIdentifier,
+                otp_length: 4,
+                ...(this.msg91TemplateId ? { template_id: this.msg91TemplateId } : {}),
+              }),
+            });
+            const v5Data = (await v5Res.json().catch(() => ({}))) as any;
+            if (v5Res.ok && v5Data?.type === 'success') {
+              this.logger.log(`[MSG91 v5 OTP] Fallback OTP sent to ${maskedPhone}`);
+              return {
+                success: true,
+                provider: 'MSG91_V5_OTP',
+                reqId: v5Data.request_id || 'MSG91_V5_SENT',
+              };
+            }
+          } catch {
+            // Fall through to widget error
+          }
+        }
+
         return {
           success: false,
           provider: 'MSG91_WIDGET',
