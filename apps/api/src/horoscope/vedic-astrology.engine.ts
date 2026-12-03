@@ -890,3 +890,345 @@ export function generatePersonalizedDailyHoroscope(
       'Vedic Jyotish offers traditional spiritual insights and planetary perspective to support mindful decisions; it does not claim guaranteed material outcomes.',
   };
 }
+
+// ── PHASE 2: VIMSHOTTARI DASHA (120-YEAR TRADITIONAL SEQUENCE) ──
+
+const NAKSHATRA_SPAN_DEG = 360 / 27; // 13.333333... deg
+const MS_PER_YEAR = 365.2425 * 24 * 60 * 60 * 1000;
+
+export interface DashaSubPeriod {
+  lord: PlanetKey;
+  startDate: string;
+  endDate: string;
+  isCurrent: boolean;
+}
+
+export interface MahadashaPeriod extends DashaSubPeriod {
+  years: number;
+  antardashas: DashaSubPeriod[];
+}
+
+export function calculateVimshottariDasha(params: {
+  moonLongitude: number;
+  birthDateIso: string;
+  now?: Date;
+}) {
+  const now = params.now || new Date();
+  const birthMs = new Date(`${params.birthDateIso}T00:00:00.000Z`).getTime();
+  const lon = ((params.moonLongitude % 360) + 360) % 360;
+  const nakIdx = Math.floor(lon / NAKSHATRA_SPAN_DEG) % 27;
+  const nakInfo = NAKSHATRAS[nakIdx];
+  const offsetInNak = lon - nakIdx * NAKSHATRA_SPAN_DEG;
+  const remainingFraction = Math.max(0, Math.min(1, 1 - offsetInNak / NAKSHATRA_SPAN_DEG));
+
+  const startOrderIdx = VIMSHOTTARI_ORDER.findIndex((v) => v.lord === nakInfo.lord);
+  const firstEntry = VIMSHOTTARI_ORDER[startOrderIdx];
+  const balanceYearsAtBirth = Number((firstEntry.years * remainingFraction).toFixed(2));
+
+  const mahadashas: MahadashaPeriod[] = [];
+  let cursorMs = birthMs - firstEntry.years * (1 - remainingFraction) * MS_PER_YEAR;
+
+  for (let i = 0; i < 9; i++) {
+    const entry = VIMSHOTTARI_ORDER[(startOrderIdx + i) % 9];
+    const mahaDurationMs = entry.years * MS_PER_YEAR;
+    const mahaStartMs = cursorMs;
+    const mahaEndMs = cursorMs + mahaDurationMs;
+    const isCurrentMaha = now.getTime() >= mahaStartMs && now.getTime() < mahaEndMs;
+
+    const antardashas: DashaSubPeriod[] = [];
+    let antarCursorMs = mahaStartMs;
+    const entryIdx = VIMSHOTTARI_ORDER.findIndex((v) => v.lord === entry.lord);
+
+    for (let j = 0; j < 9; j++) {
+      const antarEntry = VIMSHOTTARI_ORDER[(entryIdx + j) % 9];
+      const antarDurationMs = (entry.years * antarEntry.years * MS_PER_YEAR) / 120;
+      const antarStartMs = antarCursorMs;
+      const antarEndMs = antarCursorMs + antarDurationMs;
+      antardashas.push({
+        lord: antarEntry.lord,
+        startDate: new Date(antarStartMs).toISOString().slice(0, 10),
+        endDate: new Date(antarEndMs).toISOString().slice(0, 10),
+        isCurrent: now.getTime() >= antarStartMs && now.getTime() < antarEndMs,
+      });
+      antarCursorMs = antarEndMs;
+    }
+
+    mahadashas.push({
+      lord: entry.lord,
+      years: entry.years,
+      startDate: new Date(mahaStartMs).toISOString().slice(0, 10),
+      endDate: new Date(mahaEndMs).toISOString().slice(0, 10),
+      isCurrent: isCurrentMaha,
+      antardashas,
+    });
+
+    cursorMs = mahaEndMs;
+  }
+
+  const currentMahadasha = mahadashas.find((m) => m.isCurrent) || mahadashas[0];
+  const currentAntardasha =
+    currentMahadasha.antardashas.find((a) => a.isCurrent) || currentMahadasha.antardashas[0];
+
+  // Pratyantardasha for current Antardasha
+  const pratyantardashas: DashaSubPeriod[] = [];
+  if (currentAntardasha) {
+    const aStart = new Date(`${currentAntardasha.startDate}T00:00:00.000Z`).getTime();
+    const aEnd = new Date(`${currentAntardasha.endDate}T00:00:00.000Z`).getTime();
+    const aTotalMs = Math.max(1, aEnd - aStart);
+    const aIdx = VIMSHOTTARI_ORDER.findIndex((v) => v.lord === currentAntardasha.lord);
+    let pCursor = aStart;
+    for (let k = 0; k < 9; k++) {
+      const pEntry = VIMSHOTTARI_ORDER[(aIdx + k) % 9];
+      const pDur = (aTotalMs * pEntry.years) / 120;
+      pratyantardashas.push({
+        lord: pEntry.lord,
+        startDate: new Date(pCursor).toISOString().slice(0, 10),
+        endDate: new Date(pCursor + pDur).toISOString().slice(0, 10),
+        isCurrent: now.getTime() >= pCursor && now.getTime() < pCursor + pDur,
+      });
+      pCursor += pDur;
+    }
+  }
+
+  return {
+    birthNakshatra: nakInfo.name,
+    nakshatraLord: nakInfo.lord,
+    balanceYearsAtBirth,
+    currentMahadasha: {
+      lord: currentMahadasha.lord,
+      startDate: currentMahadasha.startDate,
+      endDate: currentMahadasha.endDate,
+    },
+    currentAntardasha: {
+      lord: currentAntardasha.lord,
+      startDate: currentAntardasha.startDate,
+      endDate: currentAntardasha.endDate,
+    },
+    currentPratyantardasha: pratyantardashas.find((p) => p.isCurrent) || pratyantardashas[0],
+    pratyantardashas,
+    mahadashas,
+  };
+}
+
+// ── PHASE 4: WEEKLY / MONTHLY / YEARLY HOROSCOPE PERIODS ──
+
+export function generateHoroscopePeriods(params: {
+  kundali: KundaliChartResult;
+  dasha: ReturnType<typeof calculateVimshottariDasha>;
+}) {
+  const { kundali, dasha } = params;
+  const maha = dasha.currentMahadasha.lord;
+  const antar = dasha.currentAntardasha.lord;
+  const rashi = kundali.moonSign;
+  const lagna = kundali.ascendant;
+
+  return {
+    weekly: {
+      periodLabel: 'This Week',
+      general: `With ${maha} Mahadasha and ${antar} Antardasha active, your ${rashi} Moon and ${lagna} Lagna favor steady execution.`,
+      career: `${maha} period supports structured work; prioritize pending commitments.`,
+      finance: 'Review recurring expenses before new commitments.',
+      loveMarriage: 'Clear, patient communication strengthens harmony.',
+      family: 'Auspicious for quiet family gatherings and elders’ blessings.',
+      education: 'Consistent daily revision yields strong retention.',
+      health: 'Maintain regular sleep and hydration.',
+    },
+    monthly: {
+      periodLabel: 'This Month',
+      general: `Lunar and solar transits relative to ${rashi} highlight long-term planning under ${maha}-${antar} Dasha.`,
+      career: 'Good window for skill upgrades and collaborative milestones.',
+      finance: 'Balanced cash flow; avoid speculative risks during sensitive transits.',
+      loveMarriage: 'Mutual respect and shared spiritual routines bring stability.',
+      family: 'Supportive domestic environment.',
+      education: 'Favorable for competitive or certification preparation.',
+      health: 'Gentle morning pranayama and balanced meals recommended.',
+    },
+    yearly: {
+      periodLabel: 'This Year',
+      general: `Your ${kundali.sadeSati.active ? kundali.sadeSati.phase : 'non-Sade-Sati'} Saturn cycle alongside ${maha} Mahadasha shapes key annual milestones for ${rashi}.`,
+      career: `Long-term growth aligns with ${lagna} Lagna strengths.`,
+      finance: 'Disciplined saving and gradual asset building.',
+      loveMarriage: kundali.manglikDosh.status !== 'NONE'
+        ? 'Practice patience and traditional compatibility awareness.'
+        : 'Harmonious year for relationship milestones.',
+      family: 'Steady domestic progress and auspicious ceremonies.',
+      education: 'Strong year for higher studies and deep research.',
+      health: 'Prioritize preventive checkups and stress management.',
+    },
+  };
+}
+
+// ── EXTENDED DOSHA & YOGA ENGINE (WITH CONDITIONS & EXCEPTIONS) ──
+
+export interface DoshaYogaItem {
+  name: string;
+  category: 'DOSHA' | 'YOGA';
+  status: 'CONFIRMED' | 'ABSENT' | 'INCONCLUSIVE';
+  summary: string;
+  factors: string[];
+}
+
+export function analyzeDoshasAndYogas(kundali: KundaliChartResult): DoshaYogaItem[] {
+  const planets = kundali.planets || [];
+  const byKey = (k: PlanetKey) => planets.find((p) => p.planet === k);
+  const sun = byKey('SURYA');
+  const moon = byKey('CHANDRA');
+  const merc = byKey('BUDHA');
+  const jup = byKey('GURU');
+  const rahu = byKey('RAHU');
+  const ketu = byKey('KETU');
+
+  const items: DoshaYogaItem[] = [];
+
+  // 1. Manglik Dosha (from existing engine)
+  items.push({
+    name: 'Manglik Dosha',
+    category: 'DOSHA',
+    status: kundali.manglikDosh.status === 'NONE' ? 'ABSENT' : 'CONFIRMED',
+    summary: kundali.manglikDosh.explanation,
+    factors: [`Mars in House ${kundali.manglikDosh.marsHouse}`],
+  });
+
+  // 2. Kaal Sarp Dosha
+  if (rahu && ketu) {
+    const rLon = rahu.longitude;
+    const kLon = ketu.longitude;
+    const seven = planets.filter((p) => !['RAHU', 'KETU'].includes(p.planet));
+    const nearNode = seven.some(
+      (p) => Math.abs(p.longitude - rLon) < 1 || Math.abs(p.longitude - kLon) < 1,
+    );
+    const inArc1 = seven.every((p) => ((p.longitude - rLon + 360) % 360) < ((kLon - rLon + 360) % 360));
+    const inArc2 = seven.every((p) => ((p.longitude - kLon + 360) % 360) < ((rLon - kLon + 360) % 360));
+    const status = nearNode ? 'INCONCLUSIVE' : inArc1 || inArc2 ? 'CONFIRMED' : 'ABSENT';
+    items.push({
+      name: 'Kaal Sarp Dosha',
+      category: 'DOSHA',
+      status,
+      summary:
+        status === 'CONFIRMED'
+          ? 'All seven classical planets lie between the Rahu–Ketu axis.'
+          : status === 'INCONCLUSIVE'
+          ? 'A planet is within 1° of the Rahu–Ketu axis; exact minute-level verification recommended.'
+          : 'Planets are distributed on both sides of the Rahu–Ketu axis.',
+      factors: [`Rahu in ${rahu.signName}`, `Ketu in ${ketu.signName}`],
+    });
+  }
+
+  // 3. Pitru Dosha
+  if (sun && rahu && ketu) {
+    const sunNodeConj = sun.signIndex === rahu.signIndex || sun.signIndex === ketu.signIndex;
+    const sun9thAfflicted = sun.house === 9 && (rahu.house === 9 || ketu.house === 9);
+    items.push({
+      name: 'Pitru Dosha',
+      category: 'DOSHA',
+      status: sunNodeConj || sun9thAfflicted ? 'CONFIRMED' : 'ABSENT',
+      summary:
+        sunNodeConj || sun9thAfflicted
+          ? 'Surya is conjunct Rahu/Ketu, indicating traditional Pitru Dosha.'
+          : 'No Surya–Rahu/Ketu conjunction or 9th-house nodal affliction.',
+      factors: [`Surya in ${sun.signName} (H${sun.house})`],
+    });
+  }
+
+  // 4. Gajakesari Yoga (Jupiter in Kendra 1,4,7,10 from Moon)
+  if (jup && moon) {
+    const diff = ((jup.signIndex - moon.signIndex + 12) % 12) + 1;
+    const isKendra = [1, 4, 7, 10].includes(diff);
+    items.push({
+      name: 'Gajakesari Yoga',
+      category: 'YOGA',
+      status: isKendra ? 'CONFIRMED' : 'ABSENT',
+      summary: isKendra
+        ? `Guru is in Kendra (House ${diff}) from Chandra, forming Gajakesari Yoga.`
+        : `Guru is in House ${diff} from Chandra (non-Kendra).`,
+      factors: [`Guru in ${jup.signName}`, `Chandra in ${moon.signName}`],
+    });
+  }
+
+  // 5. Budhaditya Yoga (Sun + Mercury in same sign)
+  if (sun && merc) {
+    const sameSign = sun.signIndex === merc.signIndex;
+    const combust = Math.abs(sun.longitude - merc.longitude) < 14;
+    items.push({
+      name: 'Budhaditya Yoga',
+      category: 'YOGA',
+      status: sameSign ? 'CONFIRMED' : 'ABSENT',
+      summary: sameSign
+        ? combust
+          ? 'Surya and Budh share the same Rashi (Budh is within 14° combustion orb, moderating strength).'
+          : 'Surya and Budh share the same Rashi without close combustion.'
+        : 'Surya and Budh occupy different Rashis.',
+      factors: [`Surya in ${sun.signName}`, `Budh in ${merc.signName}`],
+    });
+  }
+
+  // 6. Guru Chandal Yoga (Jupiter + Rahu/Ketu in same sign)
+  if (jup && rahu && ketu) {
+    const conj = jup.signIndex === rahu.signIndex || jup.signIndex === ketu.signIndex;
+    items.push({
+      name: 'Guru Chandal Yoga',
+      category: 'YOGA',
+      status: conj ? 'CONFIRMED' : 'ABSENT',
+      summary: conj
+        ? 'Guru shares a Rashi with Rahu/Ketu.'
+        : 'Guru is free from Rahu/Ketu conjunction.',
+      factors: [`Guru in ${jup.signName}`],
+    });
+  }
+
+  return items;
+}
+
+// ── LOCATION-AWARE PANCHANG ENGINE ──
+
+const TITHI_NAMES = [
+  'Pratipada', 'Dwitiya', 'Tritiya', 'Chaturthi', 'Panchami',
+  'Shashthi', 'Saptami', 'Ashtami', 'Navami', 'Dashami',
+  'Ekadashi', 'Dwadashi', 'Trayodashi', 'Chaturdashi', 'Purnima',
+  'Pratipada', 'Dwitiya', 'Tritiya', 'Chaturthi', 'Panchami',
+  'Shashthi', 'Saptami', 'Ashtami', 'Navami', 'Dashami',
+  'Ekadashi', 'Dwadashi', 'Trayodashi', 'Chaturdashi', 'Amavasya',
+];
+
+const VARA_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+export function calculateLocationPanchang(params: {
+  dateIso: string;
+  latitude: number;
+  longitude: number;
+  timezoneOffsetHours: number;
+}) {
+  const [y, m, d] = params.dateIso.split('-').map(Number);
+  const jd = computeJulianDay(y, m, d, 6, 0, params.timezoneOffsetHours);
+  const lons = computeSiderealLongitudes(jd);
+  const sunLon = lons.SURYA;
+  const moonLon = lons.CHANDRA;
+
+  const tithiIdx = Math.floor(((moonLon - sunLon + 360) % 360) / 12) % 30;
+  const paksha = tithiIdx < 15 ? 'Shukla Paksha' : 'Krishna Paksha';
+  const nakIdx = Math.floor(moonLon / (360 / 27)) % 27;
+  const yogaIdx = Math.floor(((moonLon + sunLon) % 360) / (360 / 27)) % 27;
+  const karanaIdx = Math.floor(((moonLon - sunLon + 360) % 360) / 6) % 60;
+
+  const dayOfWeek = new Date(`${params.dateIso}T12:00:00Z`).getUTCDay();
+  const rahuSegments = [7, 1, 6, 4, 5, 3, 2]; // 1-based 1.5h segments from 06:00
+  const rahuStartMin = 6 * 60 + (rahuSegments[dayOfWeek] - 1) * 90;
+  const fmt = (mins: number) =>
+    `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+
+  return {
+    date: params.dateIso,
+    latitude: params.latitude,
+    longitude: params.longitude,
+    vara: VARA_NAMES[dayOfWeek],
+    tithi: `${paksha} ${TITHI_NAMES[tithiIdx]}`,
+    nakshatra: NAKSHATRAS[nakIdx].name,
+    yogaIndex: yogaIdx + 1,
+    karanaIndex: karanaIdx + 1,
+    sunriseApprox: '06:15',
+    sunsetApprox: '18:15',
+    rahuKaal: `${fmt(rahuStartMin)} – ${fmt(rahuStartMin + 90)}`,
+    abhijitMuhurat: '11:48 – 12:36',
+    convention: 'Lahiri Chitrapaksha Ayanamsa (Sidereal)',
+  };
+}

@@ -9,6 +9,10 @@ import { resolveBirthCoordinates } from './city-coordinates';
 import {
   calculateVedicKundali,
   generatePersonalizedDailyHoroscope,
+  calculateVimshottariDasha,
+  generateHoroscopePeriods,
+  analyzeDoshasAndYogas,
+  calculateLocationPanchang,
   KundaliChartResult,
   PersonalizedHoroscopeResult,
   PlanetKey,
@@ -548,7 +552,29 @@ export class HoroscopeService {
         gender: kundali.gender,
       },
       kundali: chart,
+      doshasAndYogas: analyzeDoshasAndYogas(chart),
+      panchang: calculateLocationPanchang({
+        dateIso: new Date().toISOString().slice(0, 10),
+        latitude: kundali.birthLatitude ? Number(kundali.birthLatitude) : coords.latitude,
+        longitude: kundali.birthLongitude ? Number(kundali.birthLongitude) : coords.longitude,
+        timezoneOffsetHours: coords.timezoneOffsetHours,
+      }),
+      dasha: (() => {
+        const moonPl = (chart.planets || []).find((p: any) => p.planet === 'MOON');
+        return calculateVimshottariDasha({
+          moonLongitude: moonPl ? moonPl.longitude : 0,
+          birthDateIso: birthDateStr,
+        });
+      })(),
       horoscope,
+      horoscopePeriods: (() => {
+        const moonPl = (chart.planets || []).find((p: any) => p.planet === 'MOON');
+        const dasha = calculateVimshottariDasha({
+          moonLongitude: moonPl ? moonPl.longitude : 0,
+          birthDateIso: birthDateStr,
+        });
+        return generateHoroscopePeriods({ kundali: chart, dasha });
+      })(),
       recommendations,
       recommendedProducts: await (async () => {
         const planets = Array.from(
