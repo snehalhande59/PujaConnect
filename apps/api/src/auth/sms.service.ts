@@ -193,6 +193,9 @@ export class SmsService {
 
       let data: any = null;
       let lastError = '';
+      let lastStatus: number | null = null;
+      let isValidJson = false;
+      let failureKind: 'NONE' | 'HTTP_ERROR' | 'PROVIDER_ERROR' | 'NETWORK_ERROR' = 'NONE';
 
       for (const url of endpoints) {
         try {
@@ -201,7 +204,15 @@ export class SmsService {
             headers,
             body: JSON.stringify(body),
           });
-          data = await response.json().catch(() => ({}));
+          lastStatus = response.status;
+          const rawText = await response.text().catch(() => '');
+          try {
+            data = rawText ? JSON.parse(rawText) : {};
+            isValidJson = true;
+          } catch {
+            data = null;
+            isValidJson = false;
+          }
 
           if (
             response.ok &&
@@ -211,15 +222,16 @@ export class SmsService {
             data.status !== 'fail' &&
             !data.hasError
           ) {
+            failureKind = 'NONE';
             break;
           } else {
+            failureKind = !response.ok ? 'HTTP_ERROR' : 'PROVIDER_ERROR';
             lastError =
               data?.message ||
-              (typeof data === 'string'
-                ? data
-                : `MSG91 Error ${response.status}: ${response.statusText}`);
+              `MSG91 Error ${response.status}: ${response.statusText || 'Unknown'}`;
           }
         } catch (e: any) {
+          failureKind = 'NETWORK_ERROR';
           lastError = e?.message || 'Network request failed';
         }
       }
@@ -232,7 +244,9 @@ export class SmsService {
         data.hasError
       ) {
         const errorMsg = data?.message || lastError || 'Failed to dispatch SMS verification code.';
-        this.logger.error(`[MSG91 Widget] sendOtp failed for ${maskedPhone}: ${errorMsg}`);
+        this.logger.error(
+          `[MSG91 Widget] sendOtp failed for ${maskedPhone} | kind=${failureKind} | httpStatus=${lastStatus ?? 'N/A'} | validJson=${isValidJson}`,
+        );
         return {
           success: false,
           provider: 'MSG91_WIDGET',
