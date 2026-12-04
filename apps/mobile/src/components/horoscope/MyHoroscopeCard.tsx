@@ -56,6 +56,7 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
   const [editingBirth, setEditingBirth] = useState(false);
   const [activeTab, setActiveTab] = useState<'today' | 'transits' | 'chart'>('today');
   const [chartStyle, setChartStyle] = useState<'north' | 'south'>('north');
+  const [selectedRashi, setSelectedRashi] = useState<string | null>(null);
   const [selectedPlanetKey, setSelectedPlanetKey] = useState<string>('LAGNA');
 
   const [fullName, setFullName] = useState('');
@@ -700,46 +701,81 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
 
               <View style={{ marginBottom: 10 }}>
                 <Text style={{ fontSize: 12, fontWeight: '800', color: '#1E293B', marginBottom: 6 }}>
-                  ♈ १२ राशी (12 Vedic Rashis)
+                  ♈ १२ राशी (12 Vedic Rashis — Tap for Gemstone & Puja)
                 </Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {[
-                    { sym: '♈', sa: 'मेष', en: 'Mesha' },
-                    { sym: '♉', sa: 'वृषभ', en: 'Vrishabh' },
-                    { sym: '♊', sa: 'मिथुन', en: 'Mithun' },
-                    { sym: '♋', sa: 'कर्क', en: 'Kark' },
-                    { sym: '♌', sa: 'सिंह', en: 'Simha' },
-                    { sym: '♍', sa: 'कन्या', en: 'Kanya' },
-                    { sym: '♎', sa: 'तुळ', en: 'Tula' },
-                    { sym: '♏', sa: 'वृश्चिक', en: 'Vrishchik' },
-                    { sym: '♐', sa: 'धनु', en: 'Dhanu' },
-                    { sym: '♑', sa: 'मकर', en: 'Makar' },
-                    { sym: '♒', sa: 'कुंभ', en: 'Kumbh' },
-                    { sym: '♓', sa: 'मीन', en: 'Meen' },
-                  ].map((r) => {
-                    const isMine = String(kundali.moonSign || '').toLowerCase().includes(r.en.toLowerCase());
-                    return (
+                {(() => {
+                  const RASHIS = [
+                    { sym: '♈', sa: 'मेष', en: 'Mesha', lord: 'Mars (Mangal)', gemstone: 'Red Coral (Moonga)', puja: 'Mangal Shanti & Hanuman Puja' },
+                    { sym: '♉', sa: 'वृषभ', en: 'Vrishabh', lord: 'Venus (Shukra)', gemstone: 'Diamond / White Opal', puja: 'Shukra Shanti & Mahalakshmi Puja' },
+                    { sym: '♊', sa: 'मिथुन', en: 'Mithun', lord: 'Mercury (Budha)', gemstone: 'Emerald (Panna)', puja: 'Budha Shanti & Ganesh Puja' },
+                    { sym: '♋', sa: 'कर्क', en: 'Kark', lord: 'Moon (Chandra)', gemstone: 'Natural Pearl (Moti)', puja: 'Chandra Shanti & Rudrabhishek' },
+                    { sym: '♌', sa: 'सिंह', en: 'Simha', lord: 'Sun (Surya)', gemstone: 'Ruby (Manik)', puja: 'Surya Shanti & Aditya Hridaya Puja' },
+                    { sym: '♍', sa: 'कन्या', en: 'Kanya', lord: 'Mercury (Budha)', gemstone: 'Emerald (Panna)', puja: 'Budha Shanti & Vishnu Sahasranama' },
+                    { sym: '♎', sa: 'तुळ', en: 'Tula', lord: 'Venus (Shukra)', gemstone: 'White Sapphire / Opal', puja: 'Shukra Shanti & Durga Saptashati' },
+                    { sym: '♏', sa: 'वृश्चिक', en: 'Vrishchik', lord: 'Mars (Mangal)', gemstone: 'Red Coral (Moonga)', puja: 'Mangal Shanti & Kartikeya Puja' },
+                    { sym: '♐', sa: 'धनु', en: 'Dhanu', lord: 'Jupiter (Guru)', gemstone: 'Yellow Sapphire (Pukhraj)', puja: 'Guru Brihaspati & Satyanarayan Puja' },
+                    { sym: '♑', sa: 'मकर', en: 'Makar', lord: 'Saturn (Shani)', gemstone: 'Blue Sapphire (Neelam)', puja: 'Shani Shanti & Navgraha Puja' },
+                    { sym: '♒', sa: 'कुंभ', en: 'Kumbh', lord: 'Saturn (Shani)', gemstone: 'Blue Sapphire (Neelam)', puja: 'Shani Shanti & Maha Mrityunjaya Jaap' },
+                    { sym: '♓', sa: 'मीन', en: 'Meen', lord: 'Jupiter (Guru)', gemstone: 'Yellow Sapphire (Pukhraj)', puja: 'Guru Shanti & Vishnu Puja' },
+                  ];
+                  const activeRashi =
+                    RASHIS.find((r) => r.en === selectedRashi) ||
+                    RASHIS.find((r) => String(kundali.moonSign || '').toLowerCase().includes(r.en.toLowerCase())) ||
+                    RASHIS[0];
+
+                  return (
+                    <>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                        {RASHIS.map((r) => {
+                          const isMine = String(kundali.moonSign || '').toLowerCase().includes(r.en.toLowerCase());
+                          const isActive = activeRashi.en === r.en;
+                          return (
+                            <TouchableOpacity
+                              key={r.en}
+                              onPress={() => setSelectedRashi(r.en)}
+                              activeOpacity={0.8}
+                              style={{
+                                width: '23%',
+                                backgroundColor: isActive ? '#FEF2F2' : '#F8FAFC',
+                                borderWidth: isActive ? 1.5 : 1,
+                                borderColor: isActive ? colors.primary : isMine ? '#FCA5A5' : '#E2E8F0',
+                                borderRadius: 8,
+                                paddingVertical: 6,
+                                alignItems: 'center',
+                              }}
+                            >
+                              <Text style={{ fontSize: 14 }}>{r.sym}</Text>
+                              <Text style={{ fontSize: 10, fontWeight: '700', color: isActive ? colors.primary : '#0F172A' }}>
+                                {r.sa}
+                              </Text>
+                              <Text style={{ fontSize: 9, color: '#64748B' }}>{r.en}</Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
                       <View
-                        key={r.en}
                         style={{
-                          width: '23%',
-                          backgroundColor: isMine ? '#FEF2F2' : '#F8FAFC',
+                          marginTop: 8,
+                          backgroundColor: '#FFFBEB',
                           borderWidth: 1,
-                          borderColor: isMine ? colors.primary : '#E2E8F0',
-                          borderRadius: 8,
-                          paddingVertical: 6,
-                          alignItems: 'center',
+                          borderColor: '#FDE68A',
+                          borderRadius: 10,
+                          padding: 10,
                         }}
                       >
-                        <Text style={{ fontSize: 14 }}>{r.sym}</Text>
-                        <Text style={{ fontSize: 10, fontWeight: '700', color: isMine ? colors.primary : '#0F172A' }}>
-                          {r.sa}
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: '#78350F' }}>
+                          {activeRashi.sym} {activeRashi.sa} ({activeRashi.en}) • Lord: {activeRashi.lord}
                         </Text>
-                        <Text style={{ fontSize: 9, color: '#64748B' }}>{r.en}</Text>
+                        <Text style={{ fontSize: 11, color: '#92400E', marginTop: 4 }}>
+                          💎 <Text style={{ fontWeight: '700' }}>Suggested Gemstone:</Text> {activeRashi.gemstone}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: '#92400E', marginTop: 2 }}>
+                          🙏 <Text style={{ fontWeight: '700' }}>Suggested Puja:</Text> {activeRashi.puja}
+                        </Text>
                       </View>
-                    );
-                  })}
-                </View>
+                    </>
+                  );
+                })()}
               </View>
 
               {(kundali.planets || []).map((pl: any) => (
