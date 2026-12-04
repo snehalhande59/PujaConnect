@@ -99,7 +99,9 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
         setBirthPlace(res.customer.city);
       }
     } catch (e: any) {
-      setError(e?.message || 'Unable to load personalized horoscope.');
+      const msg = String(e?.message || '');
+      const isDbError = /prisma\.|does not exist in the current database|invocation:/i.test(msg);
+      setError(isDbError ? 'Unable to load personalized horoscope right now. Please try again.' : msg || 'Unable to load personalized horoscope.');
     } finally {
       setLoading(false);
     }
@@ -142,7 +144,9 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
       setEditingBirth(false);
       await refreshProfile().catch(() => {});
     } catch (e: any) {
-      setError(e?.message || 'Could not compute Kundali from birth details.');
+      const msg = String(e?.message || '');
+      const isDbError = /prisma\.|does not exist in the current database|invocation:/i.test(msg);
+      setError(isDbError ? 'Could not compute Kundali right now. Please try again.' : msg || 'Could not compute Kundali from birth details.');
     } finally {
       setSaving(false);
     }
