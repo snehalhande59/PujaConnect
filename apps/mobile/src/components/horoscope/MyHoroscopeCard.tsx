@@ -7,6 +7,7 @@ import {
   TextInput,
   ActivityIndicator,
   ScrollView,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
@@ -21,6 +22,8 @@ import {
 
 interface MyHoroscopeCardProps {
   onSelectRecommendedPuja: (puja: Puja, recommendationLogId?: string) => void;
+  onNavigateStore?: () => void;
+  onNavigateExplore?: () => void;
   refreshSignal?: number;
 }
 
@@ -45,6 +48,8 @@ function formatFriendlyTime(time24: string): string {
 
 export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
   onSelectRecommendedPuja,
+  onNavigateStore,
+  onNavigateExplore,
   refreshSignal = 0,
 }) => {
   const { user, refreshProfile } = useAuth();
@@ -554,6 +559,11 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
                   <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
                     Birth Balance: {(data as any).dasha.balanceYearsAtBirth} yrs ({(data as any).dasha.nakshatraLord})
                   </Text>
+                  <Image
+                    source={require('../../../assets/images/vedic/vimshottari-dasha.jpg')}
+                    style={{ width: '100%', height: 160, borderRadius: 8, marginTop: 8 }}
+                    resizeMode="contain"
+                  />
                 </View>
               )}
 
@@ -772,7 +782,48 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
                         <Text style={{ fontSize: 11, color: '#92400E', marginTop: 2 }}>
                           🙏 <Text style={{ fontWeight: '700' }}>Suggested Puja:</Text> {activeRashi.puja}
                         </Text>
+                        <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                          {onNavigateStore && (
+                            <TouchableOpacity
+                              onPress={onNavigateStore}
+                              activeOpacity={0.85}
+                              style={{
+                                flex: 1,
+                                backgroundColor: '#B45309',
+                                borderRadius: 8,
+                                paddingVertical: 8,
+                                alignItems: 'center',
+                              }}
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: '800', color: '#FFFFFF' }}>
+                                💎 Buy Gemstone
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+                          {onNavigateExplore && (
+                            <TouchableOpacity
+                              onPress={onNavigateExplore}
+                              activeOpacity={0.85}
+                              style={{
+                                flex: 1,
+                                backgroundColor: colors.primary,
+                                borderRadius: 8,
+                                paddingVertical: 8,
+                                alignItems: 'center',
+                              }}
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: '800', color: '#FFFFFF' }}>
+                                🙏 Book Puja
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
                       </View>
+                      <Image
+                        source={require('../../../assets/images/vedic/twelve-rashis.jpg')}
+                        style={{ width: '100%', height: 180, borderRadius: 10, marginTop: 8 }}
+                        resizeMode="contain"
+                      />
                     </>
                   );
                 })()}
