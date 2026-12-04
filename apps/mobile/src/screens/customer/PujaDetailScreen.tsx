@@ -38,6 +38,7 @@ export const PujaDetailScreen: React.FC<PujaDetailScreenProps> = ({
 
   const [puja, setPuja] = useState<Puja>(initialPuja);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [muhurat, setMuhurat] = useState<any>(null);
   const [selectedKitId, setSelectedKitId] = useState<string | undefined>(() => {
     const kits = initialPuja.kits || [];
     return (kits.find((k) => k.isAvailable && k.kitType === 'BASIC') || kits[0])?.id;
@@ -63,6 +64,12 @@ export const PujaDetailScreen: React.FC<PujaDetailScreenProps> = ({
       .finally(() => {
         if (active) setLoadingDetail(false);
       });
+    api
+      .getPujaMuhurat('Pune')
+      .then((m) => {
+        if (active && m) setMuhurat(m);
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -140,6 +147,29 @@ export const PujaDetailScreen: React.FC<PujaDetailScreenProps> = ({
             </Text>
           )}
         </View>
+
+        {/* Live Panchang & Muhurat */}
+        {muhurat && (
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionHeading}>
+              🪔 Today&apos;s Panchang &amp; Muhurat ({muhurat.city})
+            </Text>
+            <Text style={styles.bodyText}>
+              Date: {muhurat.date} • {muhurat.timezone}
+            </Text>
+            <Text style={styles.bodyText}>
+              Tithi: {muhurat.tithi} ({muhurat.paksha}) • Nakshatra: {muhurat.nakshatra}
+            </Text>
+            <Text style={styles.bodyText}>
+              Sunrise: {muhurat.sunrise} • Sunset: {muhurat.sunset} • Rahu Kaal: {muhurat.rahuKaal}
+            </Text>
+            {muhurat.verificationNote && (
+              <Text style={[styles.locationMeta, { marginTop: 6 }]}>
+                {muhurat.verificationNote}
+              </Text>
+            )}
+          </View>
+        )}
 
         {/* Vidhi */}
         <View style={styles.sectionCard}>

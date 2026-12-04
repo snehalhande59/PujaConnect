@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
+import { calculateLocationPanchang } from '../horoscope/vedic-astrology.engine';
+import { resolveBirthCoordinates } from '../horoscope/city-coordinates';
 
 @Injectable()
 export class PujasService {
@@ -19,6 +21,7 @@ export class PujasService {
     if (params?.search) {
       where.OR = [
         { title: { contains: params.search.trim(), mode: 'insensitive' } },
+        { titleMr: { contains: params.search.trim(), mode: 'insensitive' } },
         { description: { contains: params.search.trim(), mode: 'insensitive' } },
       ];
     }
@@ -50,6 +53,15 @@ export class PujasService {
         kits: {
           where: { isActive: true },
           orderBy: { sortOrder: 'asc' },
+        },
+        samagriItems: {
+          orderBy: { sortOrder: 'asc' },
+        },
+        mantras: {
+          orderBy: { sortOrder: 'asc' },
+        },
+        vidhiSteps: {
+          orderBy: { stepNumber: 'asc' },
         },
         panditServices: {
           where: { isActive: true, isApproved: true },
@@ -84,5 +96,29 @@ export class PujasService {
     }
 
     return puja;
+  }
+
+  async getMuhurat(city = 'Pune', dateStr?: string) {
+    const dateIso =
+      dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
+        ? dateStr
+        : new Date().toISOString().slice(0, 10);
+    const coords = resolveBirthCoordinates(city);
+    const panchang = calculateLocationPanchang({
+      dateIso,
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      timezoneOffsetHours: 5.5,
+    });
+    return {
+      city,
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      timezone: 'Asia/Kolkata (IST)',
+      date: dateIso,
+      ...panchang,
+      verificationNote:
+        'Calculated from Surya-Chandra astronomical positions for the selected city. For Vivaha, Upanayana, Griha Pravesh, or Vastu Shanti, please confirm the final Lagna Muhurat with a qualified Guruji or local Panchang.',
+    };
   }
 }

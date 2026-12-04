@@ -18,6 +18,17 @@ export class PujasController {
     return this.pujasService.findAll({ categoryId, search });
   }
 
+  @Get('muhurat')
+  @ApiOperation({ summary: 'Get Panchang-based Muhurat for a city and date' })
+  @ApiQuery({ name: 'city', required: false })
+  @ApiQuery({ name: 'date', required: false })
+  async getMuhurat(
+    @Query('city') city?: string,
+    @Query('date') date?: string,
+  ) {
+    return this.pujasService.getMuhurat(city, date);
+  }
+
   @Get(':idOrSlug')
   @ApiOperation({ summary: 'Get puja details by ID or Slug' })
   async findOne(@Param('idOrSlug') idOrSlug: string) {

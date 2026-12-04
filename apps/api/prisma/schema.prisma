@@ -225,9 +225,11 @@ model PanditDocument {
 model PujaCategory {
   id          String   @id @default(uuid()) @db.Uuid
   name        String   @unique
+  nameMr      String?
   slug        String   @unique
   description String?
   imageUrl    String?
+  sortOrder   Int      @default(0)
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -236,29 +238,49 @@ model PujaCategory {
 }
 
 model Puja {
-  id                 String          @id @default(uuid()) @db.Uuid
-  categoryId         String          @db.Uuid
-  title              String
-  slug               String          @unique
-  description        String
-  vidhi              String?
-  benefits           String[]        @default([])
-  availableLocations String[]        @default([])
-  basePrice          Decimal         @db.Decimal(10, 2)
-  samagriPrice       Decimal         @default(0.00) @db.Decimal(10, 2)
-  durationMinutes    Int             @default(60)
-  requiredPandits    Int             @default(1)
-  languages          String[]
-  requiredSamagri    String[]
-  imageUrl           String?
-  isActive           Boolean         @default(true)
-  isDeleted          Boolean         @default(false)
-  deletedAt          DateTime?
-  createdAt          DateTime        @default(now())
-  updatedAt          DateTime        @updatedAt
+  id                         String          @id @default(uuid()) @db.Uuid
+  categoryId                 String          @db.Uuid
+  title                      String
+  titleMr                    String?
+  slug                       String          @unique
+  description                String
+  purpose                    String?
+  vidhi                      String?
+  appropriateTithi           String?
+  suitableWeekday            String?
+  nakshatraYoga              String?
+  flowersLeavesFruits        String?
+  kalashHavanMaterials       String?
+  clothingRitualItems        String?
+  sankalpProcedure           String?
+  aartiNaivedya              String?
+  gurujiRequirements         String?
+  homePujaInstructions       String?
+  regionalVariations         String?
+  precautions                String?
+  sourceReference            String?
+  traditionScope             String?
+  requiresGurujiVerification Boolean         @default(false)
+  benefits                   String[]        @default([])
+  availableLocations         String[]        @default([])
+  basePrice                  Decimal         @db.Decimal(10, 2)
+  samagriPrice               Decimal         @default(0.00) @db.Decimal(10, 2)
+  durationMinutes            Int             @default(60)
+  requiredPandits            Int             @default(1)
+  languages                  String[]
+  requiredSamagri            String[]
+  imageUrl                   String?
+  isActive                   Boolean         @default(true)
+  isDeleted                  Boolean         @default(false)
+  deletedAt                  DateTime?
+  createdAt                  DateTime        @default(now())
+  updatedAt                  DateTime        @updatedAt
 
   category            PujaCategory                  @relation(fields: [categoryId], references: [id])
   kits                PujaKit[]
+  samagriItems        PujaSamagriItem[]
+  mantras             PujaMantra[]
+  vidhiSteps          PujaVidhiStep[]
   panditServices      PanditService[]
   bookings            Booking[]
   recommendationRules HoroscopeRecommendationRule[]
@@ -266,6 +288,57 @@ model Puja {
 
   @@index([categoryId])
   @@index([slug])
+}
+
+model PujaSamagriItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  pujaId         String   @db.Uuid
+  name           String
+  nameMr         String?
+  quantity       Decimal  @db.Decimal(10, 2)
+  unit           String
+  category       String?
+  estimatedPrice Decimal  @default(0.00) @db.Decimal(10, 2)
+  isOptional     Boolean  @default(false)
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  puja Puja @relation(fields: [pujaId], references: [id], onDelete: Cascade)
+
+  @@index([pujaId])
+}
+
+model PujaMantra {
+  id                 String   @id @default(uuid()) @db.Uuid
+  pujaId             String   @db.Uuid
+  title              String
+  sanskritDevanagari String
+  marathiMeaning     String
+  sortOrder          Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  puja Puja @relation(fields: [pujaId], references: [id], onDelete: Cascade)
+
+  @@index([pujaId])
+}
+
+model PujaVidhiStep {
+  id              String   @id @default(uuid()) @db.Uuid
+  pujaId          String   @db.Uuid
+  stepNumber      Int
+  title           String
+  titleMr         String?
+  description     String
+  descriptionMr   String?
+  durationMinutes Int      @default(5)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  puja Puja @relation(fields: [pujaId], references: [id], onDelete: Cascade)
+
+  @@index([pujaId])
 }
 
 model PujaKit {

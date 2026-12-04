@@ -525,6 +525,12 @@ export const api = {
     return apiRequest<Puja>(`/pujas/${idOrSlug}`);
   },
 
+  async getPujaMuhurat(city = 'Pune', date?: string): Promise<any> {
+    const params = new URLSearchParams({ city });
+    if (date) params.append('date', date);
+    return apiRequest<any>(`/pujas/muhurat?${params.toString()}`);
+  },
+
   // --- PANDITS MARKETPLACE ---
   async getVerifiedPandits(params?: {
     city?: string;
