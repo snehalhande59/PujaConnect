@@ -403,6 +403,20 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
               </View>
 
               <Text style={styles.headline}>{horoscope.headline}</Text>
+
+              {(data as any)?.panchang && (
+                <View style={{ backgroundColor: '#FFFBEB', borderRadius: 10, padding: 10, marginVertical: 8, borderWidth: 1, borderColor: '#FDE68A' }}>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#92400E', marginBottom: 4 }}>
+                    🪔 आजचे पंचांग (Panchang Today)
+                  </Text>
+                  <Text style={{ fontSize: 12, color: '#1E293B', fontWeight: '600' }}>
+                    {(data as any).panchang.vara} • {(data as any).panchang.tithi} • {(data as any).panchang.nakshatra}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: '#475569', marginTop: 2 }}>
+                    Yoga #{(data as any).panchang.yogaIndex} • Karana #{(data as any).panchang.karanaIndex} • {(data as any).panchang.convention}
+                  </Text>
+                </View>
+              )}
               <Text style={styles.bodyText}>{horoscope.generalOverview}</Text>
 
               <View style={styles.aspectCard}>
@@ -634,7 +648,7 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
                 <View key={pl.planet} style={styles.planetRow}>
                   <Text style={styles.planetName}>{pl.label}</Text>
                   <Text style={styles.planetDetail}>
-                    {pl.signName} • H{pl.house} • {pl.dignity}
+                    {pl.signName} ({Number(pl.longitude || 0).toFixed(2)}°) • H{pl.house} • {pl.isRetrograde ? 'Vakri' : 'Margi'} • {pl.dignity}
                   </Text>
                 </View>
               ))}
