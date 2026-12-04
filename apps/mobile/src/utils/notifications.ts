@@ -33,34 +33,31 @@ export async function requestAndScheduleDailyHoroscope(): Promise<boolean> {
     if (finalStatus !== 'granted') return false;
 
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-    const alreadyScheduled = scheduled.some(
-      (n) => n.content?.data?.type === 'DAILY_HOROSCOPE',
+    const hasDaily = scheduled.some(
+      (n) => n.content?.data?.type === 'DAILY_HOROSCOPE_MORNING',
     );
-    if (!alreadyScheduled) {
-      // Immediate preview notification (3s) so user can verify it right now
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: '🌅 आजचे तुमचे राशीभविष्य (Daily Horoscope)',
-          body: "Check your today's horoscope, lucky Muhurat & Kundali guidance on DevSutra!",
-          data: { type: 'DAILY_HOROSCOPE_PREVIEW' },
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-          seconds: 3,
-        },
-      });
+    if (!hasDaily) {
+      // Cancel older preview/interval triggers so there are no stale duplicates
+      for (const item of scheduled) {
+        if (
+          item.content?.data?.type === 'DAILY_HOROSCOPE' ||
+          item.content?.data?.type === 'DAILY_HOROSCOPE_PREVIEW'
+        ) {
+          await Notifications.cancelScheduledNotificationAsync(item.identifier).catch(() => {});
+        }
+      }
 
-      // Repeating 1-hour notification for logged-in users
+      // Reliable Daily Morning Horoscope notification (08:00 AM every day)
       await Notifications.scheduleNotificationAsync({
         content: {
           title: '🌅 आजचे तुमचे राशीभविष्य (Daily Horoscope)',
           body: "Check your today's horoscope, lucky Muhurat & Kundali guidance on DevSutra!",
-          data: { type: 'DAILY_HOROSCOPE' },
+          data: { type: 'DAILY_HOROSCOPE_MORNING' },
         },
         trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-          seconds: 3600,
-          repeats: true,
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour: 8,
+          minute: 0,
         },
       });
     }
