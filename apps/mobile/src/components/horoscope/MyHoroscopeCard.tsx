@@ -56,6 +56,7 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
   const [editingBirth, setEditingBirth] = useState(false);
   const [activeTab, setActiveTab] = useState<'today' | 'transits' | 'chart'>('today');
   const [chartStyle, setChartStyle] = useState<'north' | 'south'>('north');
+  const [selectedPlanet, setSelectedPlanet] = useState<string>('SURYA');
 
   const [fullName, setFullName] = useState('');
   const [birthDate, setBirthDate] = useState('');
@@ -643,6 +644,50 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
                   ))}
                 </View>
               )}
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+                {(kundali.planets || []).map((pl: any) => {
+                  const active = selectedPlanet === pl.planet;
+                  return (
+                    <TouchableOpacity
+                      key={pl.planet}
+                      onPress={() => setSelectedPlanet(pl.planet)}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 8,
+                        marginRight: 6,
+                        backgroundColor: active ? colors.primary : '#F1F5F9',
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: active ? '#FFFFFF' : '#334155' }}>
+                        {pl.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              {(() => {
+                const activePl = (kundali.planets || []).find((p: any) => p.planet === selectedPlanet) || (kundali.planets || [])[0];
+                if (!activePl) return null;
+                return (
+                  <View style={{ backgroundColor: '#FFFBEB', borderRadius: 10, padding: 10, marginBottom: 10, borderWidth: 1, borderColor: '#FDE68A' }}>
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#7B2635' }}>
+                      {activePl.label} — {activePl.signName}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: '#1E293B', marginTop: 3 }}>
+                      Longitude: {Number(activePl.longitude || 0).toFixed(2)}° • House {activePl.house}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                      Nakshatra: {activePl.nakshatra || '—'} (Pada {activePl.pada || '—'}) • Motion: {activePl.isRetrograde ? 'Vakri (Retrograde)' : 'Margi (Direct)'}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                      Dignity: {activePl.dignity}
+                    </Text>
+                  </View>
+                );
+              })()}
 
               {(kundali.planets || []).map((pl: any) => (
                 <View key={pl.planet} style={styles.planetRow}>
