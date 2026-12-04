@@ -1,4 +1,4 @@
-﻿import {
+import {
   Injectable,
   NotFoundException,
   BadRequestException,
@@ -558,14 +558,31 @@ export class AdminService {
    * Get complete live platform analytics and counts for the Admin Dashboard Overview
    */
   async getDashboardStats() {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+
     const [
       totalCustomers,
+      activeCustomers,
+      newCustomersThisMonth,
       totalPandits,
       pendingPandits,
       approvedPandits,
       rejectedPandits,
       totalPujas,
+      totalPujaKits,
+      totalHoroscopeRules,
+      totalKundalis,
+      totalMatchingReports,
+      totalPalmReports,
+      totalHoroscopeLogs,
+      totalProducts,
+      lowStockProducts,
+      outOfStockProducts,
+      totalOrders,
       totalBookings,
+      todayBookings,
       pendingBookings,
       confirmedBookings,
       completedBookings,
@@ -575,6 +592,7 @@ export class AdminService {
       failedPayments,
       refundedPayments,
       paymentsWithAmount,
+      allBookingStatsRaw,
       recentBookings,
       recentCustomersRaw,
       recentPandits,
@@ -584,8 +602,12 @@ export class AdminService {
       totalCoupons,
       recentReviews,
       reviewRatingAgg,
+      topPanditsRaw,
+      popularPujasRaw,
     ] = await Promise.all([
       this.prisma.customerProfile.count({ where: { user: { isDeleted: false } } }),
+      this.prisma.customerProfile.count({ where: { user: { isDeleted: false, isActive: true } } }),
+      this.prisma.customerProfile.count({ where: { user: { isDeleted: false }, createdAt: { gte: monthStart } } }),
       this.prisma.panditProfile.count({ where: { user: { isDeleted: false } } }),
       this.prisma.panditProfile.count({
         where: { verificationStatus: VerificationStatus.PENDING, user: { isDeleted: false } },
@@ -596,8 +618,19 @@ export class AdminService {
       this.prisma.panditProfile.count({
         where: { verificationStatus: VerificationStatus.REJECTED, user: { isDeleted: false } },
       }),
-      this.prisma.puja.count({ where: { isActive: true } }),
+      this.prisma.puja.count({ where: { isActive: true, isDeleted: false } }),
+      this.prisma.pujaKit.count({ where: { isActive: true } }),
+      this.prisma.horoscopeRecommendationRule.count({ where: { isActive: true } }),
+      this.prisma.customerKundali.count().catch(() => 0),
+      this.prisma.kundaliMatchingReport.count().catch(() => 0),
+      this.prisma.palmReadingReport.count().catch(() => 0),
+      this.prisma.horoscopeRecommendationLog.count().catch(() => 0),
+      this.prisma.product.count({ where: { isActive: true, isDeleted: false } }),
+      this.prisma.product.count({ where: { isActive: true, isDeleted: false, stockQuantity: { gt: 0, lte: 5 } } }),
+      this.prisma.product.count({ where: { isActive: true, isDeleted: false, stockQuantity: { lte: 0 } } }),
+      this.prisma.order.count(),
       this.prisma.booking.count(),
+      this.prisma.booking.count({ where: { createdAt: { gte: todayStart } } }),
       this.prisma.booking.count({ where: { status: 'PENDING' } }),
       this.prisma.booking.count({ where: { status: 'CONFIRMED' } }),
       this.prisma.booking.count({ where: { status: 'COMPLETED' } }),
@@ -608,7 +641,10 @@ export class AdminService {
       this.prisma.payment.count({ where: { paymentStatus: 'REFUNDED' } }),
       this.prisma.payment.findMany({
         where: { paymentStatus: 'SUCCESS' },
-        select: { paymentNumber: true, amount: true, razorpayPaymentId: true, razorpaySignature: true, paymentMethod: true },
+        select: { paymentNumber: true, amount: true, razorpayPaymentId: true, razorpaySignature: true, paymentMethod: true, createdAt: true },
+      }),
+      this.prisma.booking.findMany({
+        select: { createdAt: true, totalAmount: true, status: true },
       }),
       this.prisma.booking.findMany({
         take: 10,
@@ -692,6 +728,34 @@ export class AdminService {
       }),
       this.prisma.review.aggregate({
         _avg: { rating: true },
+      }),
+      this.prisma.panditProfile.findMany({
+        where: { user: { isDeleted: false } },
+        take: 6,
+        orderBy: { bookings: { _count: 'desc' } },
+        select: {
+          id: true,
+          fullName: true,
+          city: true,
+          averageRating: true,
+          verificationStatus: true,
+          _count: { select: { bookings: true } },
+          bookings: { where: { status: 'COMPLETED' }, select: { id: true } },
+        },
+      }),
+      this.prisma.puja.findMany({
+        where: { isActive: true, isDeleted: false },
+        take: 6,
+        orderBy: { bookings: { _count: 'desc' } },
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          basePrice: true,
+          category: { select: { name: true } },
+          _count: { select: { bookings: true } },
+          bookings: { select: { totalAmount: true, status: true } },
+        },
       }),
     ]);
 
@@ -777,11 +841,97 @@ export class AdminService {
 
     const activePandits = approvedPandits;
     const inactivePandits = Math.max(0, totalPandits - approvedPandits);
-    const averageRating = Number(reviewRatingAgg?._avg?.rating || 4.9).toFixed(1);
+    const averageRating = Number(reviewRatingAgg?._avg?.rating || 0).toFixed(1);
+
+    // Real Revenue & Booking Series aggregations from PostgreSQL records
+    const buildDailySeries = () => {
+      const days: { label: string; revenue: number; bookings: number }[] = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const dayStr = d.toISOString().slice(0, 10);
+        const label = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+        const rev = verifiedPayments
+          .filter((p) => p.createdAt.toISOString().slice(0, 10) === dayStr)
+          .reduce((s, p) => s + Number(p.amount || 0), 0);
+        const bk = allBookingStatsRaw.filter((b) => b.createdAt.toISOString().slice(0, 10) === dayStr).length;
+        days.push({ label, revenue: rev, bookings: bk });
+      }
+      return days;
+    };
+
+    const buildWeeklySeries = () => {
+      const weeks: { label: string; revenue: number; bookings: number }[] = [];
+      for (let w = 5; w >= 0; w--) {
+        const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() - w * 7 + 1);
+        const start = new Date(end.getTime() - 7 * 86400000);
+        const label = `Wk ${6 - w}`;
+        const rev = verifiedPayments
+          .filter((p) => p.createdAt >= start && p.createdAt < end)
+          .reduce((s, p) => s + Number(p.amount || 0), 0);
+        const bk = allBookingStatsRaw.filter((b) => b.createdAt >= start && b.createdAt < end).length;
+        weeks.push({ label, revenue: rev, bookings: bk });
+      }
+      return weeks;
+    };
+
+    const buildMonthlySeries = () => {
+      const months: { label: string; revenue: number; bookings: number }[] = [];
+      for (let m = 5; m >= 0; m--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - m, 1);
+        const nextM = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+        const label = d.toLocaleDateString('en-IN', { month: 'short' });
+        const rev = verifiedPayments
+          .filter((p) => p.createdAt >= d && p.createdAt < nextM)
+          .reduce((s, p) => s + Number(p.amount || 0), 0);
+        const bk = allBookingStatsRaw.filter((b) => b.createdAt >= d && b.createdAt < nextM).length;
+        months.push({ label, revenue: rev, bookings: bk });
+      }
+      return months;
+    };
+
+    const buildYearlySeries = () => {
+      const years: { label: string; revenue: number; bookings: number }[] = [];
+      for (let y = 2; y >= 0; y--) {
+        const yr = now.getFullYear() - y;
+        const start = new Date(yr, 0, 1);
+        const end = new Date(yr + 1, 0, 1);
+        const rev = verifiedPayments
+          .filter((p) => p.createdAt >= start && p.createdAt < end)
+          .reduce((s, p) => s + Number(p.amount || 0), 0);
+        const bk = allBookingStatsRaw.filter((b) => b.createdAt >= start && b.createdAt < end).length;
+        years.push({ label: String(yr), revenue: rev, bookings: bk });
+      }
+      return years;
+    };
+
+    const panditPerformance = topPanditsRaw.map((p: any) => ({
+      id: p.id,
+      fullName: p.fullName,
+      city: p.city,
+      totalBookings: p._count?.bookings || 0,
+      completedBookings: Array.isArray(p.bookings) ? p.bookings.length : 0,
+      rating: Number(p.averageRating || 0),
+      verificationStatus: p.verificationStatus,
+    }));
+
+    const popularPujas = popularPujasRaw.map((p: any) => ({
+      id: p.id,
+      title: p.title,
+      slug: p.slug,
+      categoryName: p.category?.name || 'General',
+      bookingsCount: p._count?.bookings || 0,
+      revenue: Array.isArray(p.bookings)
+        ? p.bookings
+            .filter((b: any) => b.status !== 'CANCELLED')
+            .reduce((s: number, b: any) => s + Number(b.totalAmount || 0), 0)
+        : 0,
+    }));
 
     return {
       customers: {
         total: totalCustomers,
+        active: activeCustomers,
+        newThisMonth: newCustomersThisMonth,
       },
       pandits: {
         total: totalPandits,
@@ -794,9 +944,26 @@ export class AdminService {
       },
       pujas: {
         total: totalPujas,
+        kitsTotal: totalPujaKits,
+        horoscopeServicesTotal: totalHoroscopeRules,
+      },
+      store: {
+        totalProducts,
+        totalKits: totalPujaKits,
+        totalOrders,
+        lowStockCount: lowStockProducts,
+        outOfStockCount: outOfStockProducts,
+      },
+      astrology: {
+        kundaliGenerated: totalKundalis,
+        horoscopeViews: totalHoroscopeLogs,
+        kundaliMatchingRequests: totalMatchingReports,
+        myHoroscopeUsage: totalKundalis + totalPalmReports,
+        activeRules: totalHoroscopeRules,
       },
       bookings: {
         total: totalBookings,
+        todayBookings,
         totalPoojaBookings: totalBookings,
         totalPanditBookings: confirmedBookings + pendingBookings,
         pending: pendingBookings,
@@ -804,6 +971,14 @@ export class AdminService {
         completed: completedBookings,
         cancelled: cancelledBookings,
       },
+      revenueSeries: {
+        daily: buildDailySeries(),
+        weekly: buildWeeklySeries(),
+        monthly: buildMonthlySeries(),
+        yearly: buildYearlySeries(),
+      },
+      panditPerformance,
+      popularPujas,
       payments: {
         total: successfulPayments + pendingPayments + failedPayments + refundedPayments,
         successful: successfulPayments,

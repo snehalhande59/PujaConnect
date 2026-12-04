@@ -30,7 +30,14 @@ import {
   XCircle,
   ExternalLink,
   ChevronRight,
+  ChevronDown,
   Database,
+  Search,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Flame,
+  CreditCard,
+  BarChart3,
 } from 'lucide-react';
 import { getSavedUserProfile, clearClientSession, AuthUser, getClientToken } from '@/lib/auth';
 
@@ -53,44 +60,42 @@ interface NavSection {
 
 const navSections: NavSection[] = [
   {
-    title: 'Overview',
+    title: 'OVERVIEW',
     items: [
-      { name: 'Dashboard Analytics', href: '/admin/dashboard', icon: FileBarChart },
+      { name: 'Dashboard', href: '/admin/dashboard', icon: FileBarChart },
+      { name: 'Sales & Revenue Analytics', href: '/admin/reports', icon: TrendingUp },
     ],
   },
   {
-    title: 'Vedic Operations',
+    title: 'MANAGEMENT',
     items: [
-      { name: 'Horoscope & Rules', href: '/admin/horoscope', icon: Sparkles },
-      { name: 'Pandit Verification', href: '/admin/pandits', icon: ShieldCheck, showBadge: true },
-      { name: 'Schedule & Calendar', href: '/admin/calendar', icon: CalendarDays },
-      { name: 'Customer Directory', href: '/admin/customers', icon: Users },
-      { name: 'Booking Operations', href: '/admin/bookings', icon: Calendar },
-      { name: 'Puja Catalog', href: '/admin/pujas', icon: Sparkles },
-      { name: 'Puja Categories', href: '/admin/categories', icon: Layers },
+      { name: 'Customers', href: '/admin/customers', icon: Users },
+      { name: 'Pandits', href: '/admin/pandits', icon: ShieldCheck, showBadge: true },
+      { name: 'Bookings', href: '/admin/bookings', icon: Calendar },
+      { name: 'Puja Management', href: '/admin/pujas', icon: Flame },
+      { name: 'Astrology / Horoscope', href: '/admin/horoscope', icon: Sparkles },
+      { name: 'Puja Kits', href: '/admin/pujas?view=kits', icon: Package },
+      { name: 'Products', href: '/admin/products', icon: ShoppingBag },
+      { name: 'Categories', href: '/admin/categories', icon: Layers },
+      { name: 'Orders', href: '/admin/orders', icon: Package },
+      { name: 'Payments', href: '/admin/payments', icon: CreditCard },
     ],
   },
   {
-    title: 'Commerce & Finance',
+    title: 'ENGAGEMENT',
     items: [
-      { name: 'Payment Transactions', href: '/admin/payments', icon: IndianRupee },
-      { name: 'Samagri Products', href: '/admin/products', icon: Package },
-      { name: 'Orders & Logistics', href: '/admin/orders', icon: ShoppingBag },
-    ],
-  },
-  {
-    title: 'Quality & Community',
-    items: [
+      { name: 'Coupons', href: '/admin/coupons', icon: Tag },
       { name: 'Reviews & Ratings', href: '/admin/reviews', icon: Star },
       { name: 'Notifications', href: '/admin/notifications', icon: Bell, showBadge: true },
-      { name: 'Support Help Desk', href: '/admin/support', icon: LifeBuoy },
-      { name: 'Coupons & Promos', href: '/admin/coupons', icon: Tag },
+      { name: 'Support Tickets', href: '/admin/support', icon: LifeBuoy },
+      { name: 'Calendar', href: '/admin/calendar', icon: CalendarDays },
     ],
   },
   {
-    title: 'System & Intelligence',
+    title: 'SYSTEM',
     items: [
-      { name: 'Platform Settings', href: '/admin/settings', icon: Settings },
+      { name: 'Reports', href: '/admin/reports', icon: BarChart3 },
+      { name: 'Admin Settings', href: '/admin/settings', icon: Settings },
     ],
   },
 ];
@@ -101,6 +106,10 @@ export default function AdminLayout({ children, pendingPanditsCount = 0 }: Admin
   const [adminUser, setAdminUser] = useState<AuthUser | null>(null);
   const [authorized, setAuthorized] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [livePendingCount, setLivePendingCount] = useState<number>(pendingPanditsCount);
   const [loginAlert, setLoginAlert] = useState<{ id: string; name: string; contact: string; method: string; time: string } | null>(null);
   const [cancellationAlert, setCancellationAlert] = useState<{ id: string; bookingNumber: string; customer: string; puja: string; reason: string; time: string } | null>(null);
@@ -311,203 +320,311 @@ export default function AdminLayout({ children, pendingPanditsCount = 0 }: Admin
     );
   }
 
+  const allNavItems = navSections.flatMap((s) => s.items);
+  const matchedSearchItems = globalSearch.trim()
+    ? allNavItems.filter((item) =>
+        item.name.toLowerCase().includes(globalSearch.trim().toLowerCase()),
+      )
+    : [];
+
   return (
-    <div className="min-h-screen bg-slate-50 text-stone-800 flex flex-col font-sans">
-      {/* Top Header */}
-      <header className="h-16 border-b border-stone-200 bg-white sticky top-0 z-30 shadow-xs px-4 sm:px-6 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden p-2 rounded-lg bg-stone-100 text-stone-600 hover:text-stone-900 hover:bg-stone-200 transition"
-            aria-label="Toggle navigation menu"
-          >
-            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
-          <div className="flex items-center gap-2.5 sm:gap-3">
-            <DevSutraLogo variant="icon" size="sm" showTagline={false} />
-            <div className="border-l border-stone-200 pl-3">
-              <h1 className="font-bold text-sm sm:text-base text-stone-900 tracking-tight leading-tight">
-                DevSutra
-              </h1>
-              <span className="text-[10px] text-amber-700 font-semibold tracking-wide block uppercase">
-                Enterprise Management
-              </span>
+    <div className="min-h-screen bg-[#F6F8FA] text-slate-800 flex font-sans">
+      {/* Dark Teal Left Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 flex flex-col bg-[#0F2F2F] text-teal-50 border-r border-teal-900/60 transition-all duration-200 ease-in-out md:sticky md:top-0 md:h-screen shrink-0 ${
+          sidebarCollapsed ? 'md:w-20' : 'md:w-64'
+        } w-64 ${mobileMenuOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full md:translate-x-0'}`}
+      >
+        {/* Sidebar Brand */}
+        <div className="h-16 px-4 flex items-center justify-between border-b border-teal-800/60 shrink-0">
+          <Link href="/admin/dashboard" className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center shrink-0">
+              <DevSutraLogo variant="icon" size="sm" showTagline={false} />
             </div>
-          </div>
-
-          <span className="hidden lg:inline-flex items-center gap-1.5 ml-4 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 font-semibold">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <Database className="w-3 h-3 text-emerald-600" />
-            <span>PostgreSQL Connected</span>
-          </span>
-        </div>
-
-        <div className="flex items-center gap-3 text-xs">
-          {/* Notification Bell Dropdown (Part 4) */}
-          <div className="relative">
-            <button
-              onClick={() => setNotificationDropdownOpen(!notificationDropdownOpen)}
-              className="relative p-2 rounded-xl text-stone-600 hover:text-stone-900 hover:bg-stone-100 transition border border-transparent hover:border-stone-200 cursor-pointer"
-              title="Notifications"
-              aria-label="View notifications"
-            >
-              <Bell className="w-5 h-5 text-stone-600" />
-              {unreadNotificationsCount > 0 && (
-                <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-600 text-white font-extrabold text-[9px] flex items-center justify-center shadow-xs">
-                  {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+            {!sidebarCollapsed && (
+              <div className="truncate">
+                <h1 className="font-bold text-base text-white tracking-tight leading-none">
+                  DevSutra
+                </h1>
+                <span className="text-[10px] text-teal-300 font-semibold tracking-wider uppercase block mt-1">
+                  Admin Console
                 </span>
-              )}
-            </button>
-
-            {notificationDropdownOpen && (
-              <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-stone-200 rounded-2xl shadow-2xl z-50 overflow-hidden text-xs text-stone-800 animate-fade-in">
-                <div className="p-3.5 bg-stone-50 border-b border-stone-200 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Bell className="w-4 h-4 text-amber-700" />
-                    <span className="font-bold text-stone-900 text-sm">Notifications</span>
-                    {unreadNotificationsCount > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]">
-                        {unreadNotificationsCount} New
-                      </span>
-                    )}
-                  </div>
-                  {unreadNotificationsCount > 0 && (
-                    <button
-                      onClick={handleMarkAllNotificationsRead}
-                      className="text-[11px] text-amber-700 hover:text-amber-900 font-bold hover:underline"
-                    >
-                      Mark all read
-                    </button>
-                  )}
-                </div>
-
-                <div className="max-h-80 overflow-y-auto divide-y divide-stone-100">
-                  {recentNotifications.length === 0 ? (
-                    <div className="p-8 text-center text-stone-400">
-                      <Bell className="w-8 h-8 mx-auto mb-1 text-stone-300" />
-                      <p className="font-semibold text-stone-700 text-xs">No Notifications</p>
-                      <p className="text-[11px] text-stone-400">All system events are up to date</p>
-                    </div>
-                  ) : (
-                    recentNotifications.map((notif) => (
-                      <div
-                        key={notif.id}
-                        onClick={() => handleMarkNotificationRead(notif.id, notif.link || '/admin/notifications')}
-                        className={`p-3 hover:bg-stone-50 transition cursor-pointer flex items-start gap-3 ${
-                          !notif.isRead ? 'bg-amber-50/40' : ''
-                        }`}
-                      >
-                        <div className="w-2 h-2 rounded-full mt-1.5 shrink-0 bg-amber-500" style={{ opacity: notif.isRead ? 0 : 1 }} />
-                        <div className="flex-1 space-y-0.5">
-                          <p className="font-bold text-stone-900 text-xs leading-snug">{notif.title}</p>
-                          <p className="text-stone-600 text-[11px] line-clamp-2 leading-relaxed">{notif.message}</p>
-                          <span className="text-[10px] text-stone-400 block pt-0.5">
-                            {new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                <div className="p-2.5 bg-stone-50 border-t border-stone-200 text-center">
-                  <Link
-                    href="/admin/notifications"
-                    onClick={() => setNotificationDropdownOpen(false)}
-                    className="text-amber-800 hover:text-amber-950 font-bold text-xs inline-flex items-center gap-1"
-                  >
-                    <span>View all notifications</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </Link>
-                </div>
               </div>
             )}
-          </div>
-
-          <Link
-            href="/"
-            target="_blank"
-            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-stone-600 hover:text-amber-700 hover:bg-stone-100 transition font-medium border border-transparent hover:border-stone-200"
-          >
-            <span>Live Marketplace</span>
-            <ExternalLink className="w-3.5 h-3.5 text-stone-400" />
           </Link>
-
-          <div className="text-right hidden sm:block border-l border-stone-200 pl-3">
-            <span className="text-stone-400 text-[10px] uppercase font-bold tracking-wider block">Admin Session</span>
-            <span className="font-semibold text-stone-800 text-xs">{adminUser?.email || 'admin@devsutra.in'}</span>
-          </div>
-
           <button
-            onClick={handleSignOut}
-            className="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-stone-700 hover:text-rose-700 border border-stone-200 hover:border-rose-300 transition flex items-center gap-1.5 text-xs font-semibold cursor-pointer shadow-2xs"
+            onClick={() => setMobileMenuOpen(false)}
+            className="md:hidden p-1.5 rounded-lg text-teal-200 hover:bg-teal-800/60"
+            aria-label="Close sidebar"
           >
-            <LogOut className="w-3.5 h-3.5 text-rose-500" />
-            <span>Sign Out</span>
+            <X className="w-4 h-4" />
           </button>
         </div>
-      </header>
 
-      {/* Main Container */}
-      <div className="flex-1 flex flex-col md:flex-row">
-        {/* Sidebar */}
-        <aside
-          className={`fixed inset-y-0 left-0 top-16 z-20 w-64 bg-white border-r border-stone-200 p-4 space-y-4 overflow-y-auto transform transition-transform duration-200 ease-in-out md:translate-x-0 md:static ${
-            mobileMenuOpen ? 'translate-x-0 shadow-xl' : '-translate-x-full'
-          }`}
-        >
-          <nav className="space-y-4">
-            {navSections.map((section) => (
-              <div key={section.title} className="space-y-1">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-stone-400 px-3 py-1">
+        {/* Navigation Links */}
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5 scrollbar-thin">
+          {navSections.map((section) => (
+            <div key={section.title} className="space-y-1">
+              {!sidebarCollapsed && (
+                <div className="text-[10px] font-bold uppercase tracking-widest text-teal-300/70 px-3 py-1">
                   {section.title}
                 </div>
-                <div className="space-y-0.5">
-                  {section.items.map((item) => {
-                    const Icon = item.icon;
-                    const isActive =
-                      pathname === item.href ||
-                      (item.href !== '/admin/dashboard' && pathname?.startsWith(item.href));
+              )}
+              <div className="space-y-0.5">
+                {section.items.map((item) => {
+                  const Icon = item.icon;
+                  const baseHref = item.href.split('?')[0];
+                  const isActive =
+                    pathname === baseHref ||
+                    (baseHref !== '/admin/dashboard' &&
+                      !item.href.includes('?') &&
+                      pathname?.startsWith(baseHref));
 
+                  return (
+                    <Link
+                      key={item.name}
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      title={sidebarCollapsed ? item.name : undefined}
+                      className={`group flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-teal-500/20 text-white font-semibold border border-teal-400/30 shadow-sm'
+                          : 'text-teal-100/80 hover:bg-teal-800/50 hover:text-white font-medium border border-transparent'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Icon
+                          className={`w-4 h-4 shrink-0 ${
+                            isActive ? 'text-teal-300' : 'text-teal-300/70 group-hover:text-teal-200'
+                          }`}
+                        />
+                        {!sidebarCollapsed && <span className="truncate">{item.name}</span>}
+                      </div>
+                      {!sidebarCollapsed && item.showBadge && livePendingCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-900 font-extrabold text-[10px]">
+                          {livePendingCount}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        {!sidebarCollapsed && (
+          <div className="p-3 border-t border-teal-800/60 text-[11px] text-teal-300/70 flex items-center justify-between">
+            <span>DevSutra Enterprise v2.0</span>
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" title="API Online" />
+          </div>
+        )}
+      </aside>
+
+      {/* Main Content Shell */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top White SaaS Navigation Bar */}
+        <header className="h-16 border-b border-slate-200 bg-white sticky top-0 z-30 px-4 sm:px-6 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 flex-1 min-w-0">
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="md:hidden p-2 rounded-lg bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200 transition"
+              aria-label="Toggle navigation menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <button
+              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+              className="hidden md:inline-flex p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-label="Toggle sidebar width"
+            >
+              {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+            </button>
+
+            {/* Functional Global Search Bar */}
+            <div className="relative w-full max-w-md hidden sm:block">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={globalSearch}
+                onChange={(e) => setGlobalSearch(e.target.value)}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && matchedSearchItems.length > 0) {
+                    router.push(matchedSearchItems[0].href);
+                    setGlobalSearch('');
+                  }
+                }}
+                placeholder="Search modules, bookings, pandits, pujas..."
+                className="w-full pl-9 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-600 transition text-slate-800 placeholder:text-slate-400"
+              />
+              {searchFocused && matchedSearchItems.length > 0 && (
+                <div className="absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden divide-y divide-slate-100">
+                  {matchedSearchItems.slice(0, 6).map((item) => {
+                    const Icon = item.icon;
                     return (
-                      <Link
+                      <button
                         key={item.name}
-                        href={item.href}
-                        onClick={() => setMobileMenuOpen(false)}
-                        className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs transition cursor-pointer ${
-                          isActive
-                            ? 'bg-amber-50 text-amber-800 font-bold border border-amber-200 shadow-2xs'
-                            : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900 font-medium'
-                        }`}
+                        onMouseDown={() => {
+                          router.push(item.href);
+                          setGlobalSearch('');
+                        }}
+                        className="w-full px-3.5 py-2.5 text-left text-xs hover:bg-teal-50 flex items-center justify-between text-slate-700 cursor-pointer"
                       >
-                        <div className="flex items-center gap-2.5">
-                          <Icon
-                            className={`w-4 h-4 ${
-                              isActive ? 'text-amber-600' : 'text-stone-400 group-hover:text-stone-600'
-                            }`}
-                          />
-                          <span>{item.name}</span>
-                        </div>
-                        {item.showBadge && livePendingCount > 0 && (
-                          <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white font-bold text-[9px] shadow-xs">
-                            {livePendingCount}
-                          </span>
-                        )}
-                      </Link>
+                        <span className="flex items-center gap-2 font-medium">
+                          <Icon className="w-3.5 h-3.5 text-teal-600" />
+                          {item.name}
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                      </button>
                     );
                   })}
                 </div>
-              </div>
-            ))}
-          </nav>
+              )}
+            </div>
 
-          <div className="pt-4 border-t border-stone-200 text-[11px] text-stone-400 text-center">
-            DevSutra Business System v2.0
+            <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 font-semibold shrink-0">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <Database className="w-3 h-3 text-emerald-600" />
+              <span>PostgreSQL Connected</span>
+            </span>
           </div>
-        </aside>
+
+          <div className="flex items-center gap-2.5 text-xs shrink-0">
+            {/* Notification Bell Dropdown */}
+            <div className="relative">
+              <button
+                onClick={() => setNotificationDropdownOpen(!notificationDropdownOpen)}
+                className="relative p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition border border-slate-200/70 cursor-pointer"
+                title="Notifications"
+                aria-label="View notifications"
+              >
+                <Bell className="w-4 h-4 text-slate-600" />
+                {unreadNotificationsCount > 0 && (
+                  <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white font-extrabold text-[9px] flex items-center justify-center shadow-xs">
+                    {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+                  </span>
+                )}
+              </button>
+
+              {notificationDropdownOpen && (
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-2xl shadow-2xl z-50 overflow-hidden text-xs text-slate-800">
+                  <div className="p-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Bell className="w-4 h-4 text-teal-700" />
+                      <span className="font-bold text-slate-900 text-sm">Notifications</span>
+                      {unreadNotificationsCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-teal-100 text-teal-800 font-bold text-[10px]">
+                          {unreadNotificationsCount} New
+                        </span>
+                      )}
+                    </div>
+                    {unreadNotificationsCount > 0 && (
+                      <button
+                        onClick={handleMarkAllNotificationsRead}
+                        className="text-[11px] text-teal-700 hover:text-teal-900 font-bold hover:underline cursor-pointer"
+                      >
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                    {recentNotifications.length === 0 ? (
+                      <div className="p-8 text-center text-slate-400">
+                        <Bell className="w-8 h-8 mx-auto mb-1 text-slate-300" />
+                        <p className="font-semibold text-slate-700 text-xs">No Notifications</p>
+                        <p className="text-[11px] text-slate-400">All system events are up to date</p>
+                      </div>
+                    ) : (
+                      recentNotifications.map((notif) => (
+                        <div
+                          key={notif.id}
+                          onClick={() => handleMarkNotificationRead(notif.id, notif.link || '/admin/notifications')}
+                          className={`p-3 hover:bg-slate-50 transition cursor-pointer flex items-start gap-3 ${
+                            !notif.isRead ? 'bg-teal-50/40' : ''
+                          }`}
+                        >
+                          <div className="w-2 h-2 rounded-full mt-1.5 shrink-0 bg-teal-600" style={{ opacity: notif.isRead ? 0 : 1 }} />
+                          <div className="flex-1 space-y-0.5">
+                            <p className="font-bold text-slate-900 text-xs leading-snug">{notif.title}</p>
+                            <p className="text-slate-600 text-[11px] line-clamp-2 leading-relaxed">{notif.message}</p>
+                            <span className="text-[10px] text-slate-400 block pt-0.5">
+                              {new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="p-2.5 bg-slate-50 border-t border-slate-200 text-center">
+                    <Link
+                      href="/admin/notifications"
+                      onClick={() => setNotificationDropdownOpen(false)}
+                      className="text-teal-700 hover:text-teal-900 font-bold text-xs inline-flex items-center gap-1"
+                    >
+                      <span>View all notifications</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Admin Profile Dropdown */}
+            <div className="relative">
+              <button
+                onClick={() => setProfileMenuOpen(!profileMenuOpen)}
+                className="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 transition cursor-pointer"
+              >
+                <div className="w-7 h-7 rounded-lg bg-[#0F2F2F] text-white font-bold text-xs flex items-center justify-center">
+                  {(adminUser?.email?.[0] || 'A').toUpperCase()}
+                </div>
+                <div className="text-left hidden sm:block">
+                  <span className="font-bold text-slate-900 text-xs block leading-tight">Administrator</span>
+                  <span className="text-[10px] text-slate-500 block leading-tight">{adminUser?.email || 'admin@devsutra.in'}</span>
+                </div>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              </button>
+
+              {profileMenuOpen && (
+                <div className="absolute right-0 mt-2 w-52 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 overflow-hidden py-1.5 text-xs">
+                  <Link
+                    href="/admin/settings"
+                    onClick={() => setProfileMenuOpen(false)}
+                    className="flex items-center gap-2 px-4 py-2 text-slate-700 hover:bg-slate-50 font-medium"
+                  >
+                    <Settings className="w-3.5 h-3.5 text-slate-500" />
+                    Admin Settings
+                  </Link>
+                  <Link
+                    href="/"
+                    target="_blank"
+                    onClick={() => setProfileMenuOpen(false)}
+                    className="flex items-center gap-2 px-4 py-2 text-slate-700 hover:bg-slate-50 font-medium"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
+                    Live Marketplace
+                  </Link>
+                  <div className="my-1 border-t border-slate-100" />
+                  <button
+                    onClick={handleSignOut}
+                    className="w-full text-left flex items-center gap-2 px-4 py-2 text-rose-600 hover:bg-rose-50 font-semibold cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    Sign Out
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
 
         {/* Content Area */}
-        <main className="flex-1 min-w-0 bg-slate-50 p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
           {children}
         </main>
       </div>
