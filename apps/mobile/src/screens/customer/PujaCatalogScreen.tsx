@@ -97,25 +97,35 @@ export const PujaCatalogScreen: React.FC<PujaCatalogScreenProps> = ({
 
   // Filter pujas based on selected category & search query
   const filteredPujas = pujas.filter((item) => {
-    const titleMatch = (item.title || '').toLowerCase().includes(searchQuery.toLowerCase());
-    const descMatch = (item.description || '').toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesSearch = !searchQuery.trim() || titleMatch || descMatch;
+    const q = searchQuery.trim().toLowerCase();
+    const titleMatch = (item.title || '').toLowerCase().includes(q);
+    const marathiMatch = String((item as any).titleMr || '').toLowerCase().includes(q);
+    const descMatch = (item.description || '').toLowerCase().includes(q);
+    const matchesSearch = !q || titleMatch || marathiMatch || descMatch;
 
     if (!matchesSearch) return false;
 
     if (selectedCategory === 'All Pujas') return true;
 
-    // Match by category name or slug
     const categoryName = item.category?.name || '';
     if (categoryName.toLowerCase() === selectedCategory.toLowerCase()) {
       return true;
     }
 
-    // Match if category slug relates
     const normalizedCat = selectedCategory.toLowerCase().replace(/[^a-z0-9]/g, '');
     const itemCatNorm = categoryName.toLowerCase().replace(/[^a-z0-9]/g, '');
     return itemCatNorm.includes(normalizedCat) || normalizedCat.includes(itemCatNorm);
   });
+
+  const dynamicCategoryPills = [
+    'All Pujas',
+    ...Array.from(
+      new Set([
+        ...categoriesList.map((c) => c.name).filter(Boolean),
+        ...pujas.map((p) => p.category?.name).filter((n): n is string => Boolean(n)),
+      ]),
+    ),
+  ];
 
   return (
     <View style={styles.safe}>
@@ -148,8 +158,10 @@ export const PujaCatalogScreen: React.FC<PujaCatalogScreenProps> = ({
               <Ionicons name="shield-checkmark" size={12} color="#B45309" />
               <Text style={styles.marketTagText}>100% Shastric Vidhi</Text>
             </View>
-            <Text style={styles.marketTitle}>{t('catalog_title')}</Text>
-            <Text style={styles.marketSub}>{t('home_core_sub')}</Text>
+            <Text style={styles.marketTitle}>Pooja Services</Text>
+            <Text style={styles.marketSub}>
+              {pujas.length} Authentic Maharashtra Vedic &amp; Traditional Pujas
+            </Text>
           </View>
           <View style={styles.marketIconCircle}>
             <Ionicons name="flame" size={26} color="#EA580C" />
@@ -173,13 +185,13 @@ export const PujaCatalogScreen: React.FC<PujaCatalogScreenProps> = ({
           )}
         </View>
 
-        {/* Category Filter Pills (5 Core Categories + All) */}
+        {/* Category Filter Pills (All Pujas + DB Categories) */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.categoryPillsScroll}
         >
-          {DEFAULT_CATEGORIES.map((cat) => {
+          {dynamicCategoryPills.map((cat) => {
             const isSelected = selectedCategory === cat;
             return (
               <TouchableOpacity
