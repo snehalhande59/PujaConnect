@@ -33,33 +33,37 @@ export async function requestAndScheduleDailyHoroscope(): Promise<boolean> {
     if (finalStatus !== 'granted') return false;
 
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-    const hasDaily = scheduled.some(
-      (n) => n.content?.data?.type === 'DAILY_HOROSCOPE_MORNING',
+    const hasHourlyDaily = scheduled.some(
+      (n) => n.content?.data?.type === 'HOURLY_HOROSCOPE_V2',
     );
-    if (!hasDaily) {
-      // Cancel older preview/interval triggers so there are no stale duplicates
+    if (!hasHourlyDaily) {
       for (const item of scheduled) {
+        const t = item.content?.data?.type;
         if (
-          item.content?.data?.type === 'DAILY_HOROSCOPE' ||
-          item.content?.data?.type === 'DAILY_HOROSCOPE_PREVIEW'
+          t === 'DAILY_HOROSCOPE' ||
+          t === 'DAILY_HOROSCOPE_PREVIEW' ||
+          t === 'DAILY_HOROSCOPE_MORNING'
         ) {
           await Notifications.cancelScheduledNotificationAsync(item.identifier).catch(() => {});
         }
       }
 
-      // Reliable Daily Morning Horoscope notification (08:00 AM every day)
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: '🌅 आजचे तुमचे राशीभविष्य (Daily Horoscope)',
-          body: "Check your today's horoscope, lucky Muhurat & Kundali guidance on DevSutra!",
-          data: { type: 'DAILY_HOROSCOPE_MORNING' },
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DAILY,
-          hour: 8,
-          minute: 0,
-        },
-      });
+      // Schedule exact top-of-the-hour DAILY triggers (7 AM to 10 PM: 7:00, 8:00, 9:00, ..., 22:00)
+      const hours = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
+      for (const h of hours) {
+        await Notifications.scheduleNotificationAsync({
+          content: {
+            title: '🌅 आजचे तुमचे राशीभविष्य (Daily Horoscope)',
+            body: "Check your today's horoscope, lucky Muhurat & Kundali guidance on DevSutra!",
+            data: { type: 'HOURLY_HOROSCOPE_V2', hour: h },
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DAILY,
+            hour: h,
+            minute: 0,
+          },
+        });
+      }
     }
     return true;
   } catch {
