@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, OnModuleInit, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
+import { TWELVE_RASHI_GEMSTONES, RASHI_GEMSTONE_DISCLOSURE } from './rashi-gemstone-mapping';
 
 @Injectable()
 export class ProductsService implements OnModuleInit {
@@ -102,6 +103,7 @@ export class ProductsService implements OnModuleInit {
     subCategory?: string;
     search?: string;
     planet?: string;
+    rashi?: string;
     sort?: string;
   }) {
     const where: Prisma.ProductWhereInput = {
@@ -137,7 +139,7 @@ export class ProductsService implements OnModuleInit {
     if (params?.sort === 'price_asc') orderBy = { price: 'asc' };
     else if (params?.sort === 'price_desc') orderBy = { price: 'desc' };
 
-    return this.prisma.product.findMany({
+    const results = await this.prisma.product.findMany({
       where,
       include: {
         variants: {
@@ -147,6 +149,80 @@ export class ProductsService implements OnModuleInit {
       },
       orderBy,
     });
+
+    if (params?.rashi) {
+      const rNorm = params.rashi.trim().toLowerCase();
+      const mapping = TWELVE_RASHI_GEMSTONES.find(
+        (r) =>
+          r.key.toLowerCase() === rNorm ||
+          r.nameEn.toLowerCase().includes(rNorm) ||
+          r.nameMr.includes(params.rashi!.trim()),
+      );
+      return results.filter((prod) => this.productMatchesRashi(prod, rNorm, mapping));
+    }
+
+    return results;
+  }
+
+  private productMatchesRashi(prod: any, rashiKeyLower: string, mapping?: (typeof TWELVE_RASHI_GEMSTONES)[number]): boolean {
+    const meta: any = prod.metadata || {};
+    const explicitRashis: string[] = Array.isArray(meta.rashiAssociations) ? meta.rashiAssociations : [];
+    if (explicitRashis.some((r) => String(r).toLowerCase() === rashiKeyLower || String(r).toLowerCase().includes(rashiKeyLower))) {
+      return true;
+    }
+    if (mapping) {
+      if (prod.planetAssociation && prod.planetAssociation.toLowerCase().includes(mapping.rulingPlanet.toLowerCase())) {
+        return true;
+      }
+      const haystack = `${prod.name || ''} ${prod.subCategory || ''} ${meta.originalGemstoneName || ''}`.toLowerCase();
+      if (mapping.gemstoneKeywords.some((kw) => haystack.includes(kw.toLowerCase()))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  async getRashisWithGemstones() {
+    const gemstones = await this.prisma.product.findMany({
+      where: {
+        isActive: true,
+        isDeleted: false,
+        OR: [
+          { productType: 'GEMSTONE' },
+          { category: { contains: 'Gemstone', mode: 'insensitive' } },
+        ],
+      },
+      include: {
+        variants: {
+          where: { isActive: true },
+          orderBy: { price: 'asc' },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const rashis = TWELVE_RASHI_GEMSTONES.map((rashi) => {
+      const matchingProducts = gemstones.filter((g) =>
+        this.productMatchesRashi(g, rashi.key.toLowerCase(), rashi),
+      );
+      const primaryProduct = matchingProducts[0] || null;
+      const thumbnail =
+        primaryProduct && Array.isArray(primaryProduct.images) && primaryProduct.images.length > 0 && !primaryProduct.awaitingImage
+          ? primaryProduct.images[0]
+          : null;
+
+      return {
+        ...rashi,
+        thumbnail,
+        availableCount: matchingProducts.length,
+        products: matchingProducts,
+      };
+    });
+
+    return {
+      disclosure: RASHI_GEMSTONE_DISCLOSURE,
+      rashis,
+    };
   }
 
   async findByIdOrSlug(idOrSlug: string) {

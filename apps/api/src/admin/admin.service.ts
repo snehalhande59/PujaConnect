@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
-import { VerificationStatus, Role, BookingStatus, OrderStatus, TicketStatus, TicketPriority, Prisma } from '@prisma/client';
+import { VerificationStatus, Role, BookingStatus, OrderStatus, PaymentStatus, TicketStatus, TicketPriority, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { QueryPanditsDto } from './dto/query-pandits.dto';
 import { CreatePanditDto } from './dto/create-pandit.dto';
@@ -3068,14 +3068,24 @@ export class AdminService {
   // ==========================================
   // PRODUCTS / SAMAGRI MANAGEMENT
   // ==========================================
-  async getProducts(query?: { search?: string; category?: string; page?: number; limit?: number }) {
+  async getProducts(query?: {
+    search?: string;
+    category?: string;
+    productType?: string;
+    page?: number;
+    limit?: number;
+  }) {
     const page = Number(query?.page) || 1;
-    const limit = Number(query?.limit) || 20;
+    const limit = Number(query?.limit) || 50;
     const skip = (page - 1) * limit;
 
     const where: Prisma.ProductWhereInput = {
       isDeleted: false,
     };
+
+    if (query?.productType && query.productType !== 'ALL') {
+      where.productType = query.productType.trim().toUpperCase();
+    }
 
     if (query?.category && query.category !== 'ALL') {
       where.category = query.category;
@@ -3086,6 +3096,7 @@ export class AdminService {
         { name: { contains: query.search.trim(), mode: 'insensitive' } },
         { category: { contains: query.search.trim(), mode: 'insensitive' } },
         { slug: { contains: query.search.trim(), mode: 'insensitive' } },
+        { planetAssociation: { contains: query.search.trim(), mode: 'insensitive' } },
       ];
     }
 
@@ -3095,6 +3106,9 @@ export class AdminService {
         where,
         skip,
         take: limit,
+        include: {
+          variants: { orderBy: { price: 'asc' } },
+        },
         orderBy: { createdAt: 'desc' },
       }),
     ]);
@@ -3108,38 +3122,215 @@ export class AdminService {
     };
   }
 
+  private sanitizeProductImages(images: any): string[] {
+    if (!Array.isArray(images)) return [];
+    return images.map((u) => String(u || '').trim()).filter(Boolean);
+  }
+
   async createProduct(data: any) {
-    const slug = data.slug?.trim() || data.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '') + '-' + Date.now().toString().slice(-4);
+    if (!data?.name?.trim()) {
+      throw new BadRequestException('Product name is required.');
+    }
+    const priceNum = Number(data.price || 0);
+    if (priceNum <= 0) {
+      throw new BadRequestException('Selling price must be greater than ₹0.');
+    }
+    const cleanImages = this.sanitizeProductImages(data.images);
+    const isGemstone = String(data.productType || '').toUpperCase() === 'GEMSTONE';
+    const awaitingImage = Boolean(data.awaitingImage) || cleanImages.length === 0;
+
+    // Never publish a gemstone without verified price and real image
+    const requestedActive = data.isActive !== undefined ? Boolean(data.isActive) : !isGemstone || !awaitingImage;
+    if (isGemstone && requestedActive && awaitingImage) {
+      throw new BadRequestException('Cannot publish gemstone without uploading at least one real product photograph.');
+    }
+
+    const slug =
+      data.slug?.trim() ||
+      data.name
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)+/g, '') +
+        '-' +
+        Date.now().toString().slice(-4);
+
     return this.prisma.product.create({
       data: {
         name: data.name.trim(),
         slug,
         description: data.description || '',
-        category: data.category || 'Puja Samagri',
-        price: new Prisma.Decimal(data.price),
+        category: data.category || (isGemstone ? 'Gemstones' : 'Puja Samagri'),
+        productType: data.productType ? String(data.productType).toUpperCase() : null,
+        subCategory: data.subCategory || null,
+        planetAssociation: data.planetAssociation || null,
+        gstRate: data.gstRate !== undefined ? new Prisma.Decimal(data.gstRate) : new Prisma.Decimal(0),
+        shippingFee: data.shippingFee !== undefined ? new Prisma.Decimal(data.shippingFee) : new Prisma.Decimal(0),
+        deliveryEstimate: data.deliveryEstimate || null,
+        awaitingImage,
+        metadata: data.metadata || undefined,
+        price: new Prisma.Decimal(priceNum),
         discountPrice: data.discountPrice ? new Prisma.Decimal(data.discountPrice) : null,
         stockQuantity: Number(data.stockQuantity || 0),
-        images: Array.isArray(data.images) ? data.images : [],
-        isActive: data.isActive !== undefined ? data.isActive : true,
+        images: cleanImages,
+        isActive: requestedActive,
+        ...(Array.isArray(data.variants) && data.variants.length > 0
+          ? {
+              variants: {
+                create: data.variants.map((v: any) => ({
+                  name: String(v.name || 'Standard').trim(),
+                  sku: v.sku?.trim() || null,
+                  price: new Prisma.Decimal(Number(v.price || priceNum)),
+                  discountPrice: v.discountPrice ? new Prisma.Decimal(v.discountPrice) : null,
+                  stockQuantity: Number(v.stockQuantity || 0),
+                  attributes: v.attributes || undefined,
+                  isActive: v.isActive !== undefined ? Boolean(v.isActive) : true,
+                })),
+              },
+            }
+          : {}),
       },
+      include: { variants: true },
     });
   }
 
   async updateProduct(id: string, data: any) {
-    const updateData: any = { ...data };
-    if (updateData.price !== undefined) {
-      updateData.price = new Prisma.Decimal(updateData.price);
+    const existing = await this.prisma.product.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Product not found.');
+
+    const updateData: any = {};
+    const allowedScalar = [
+      'name',
+      'description',
+      'category',
+      'productType',
+      'subCategory',
+      'planetAssociation',
+      'deliveryEstimate',
+      'awaitingImage',
+      'metadata',
+      'isActive',
+    ];
+    for (const k of allowedScalar) {
+      if (data[k] !== undefined) updateData[k] = data[k];
     }
-    if (updateData.discountPrice !== undefined) {
-      updateData.discountPrice = updateData.discountPrice ? new Prisma.Decimal(updateData.discountPrice) : null;
+
+    if (data.images !== undefined) {
+      const cleanImages = this.sanitizeProductImages(data.images);
+      updateData.images = cleanImages;
+      if (cleanImages.length === 0) updateData.awaitingImage = true;
+      else if (data.awaitingImage === undefined) updateData.awaitingImage = false;
     }
-    if (updateData.stockQuantity !== undefined) {
-      updateData.stockQuantity = Number(updateData.stockQuantity);
+
+    if (data.price !== undefined) updateData.price = new Prisma.Decimal(Number(data.price));
+    if (data.discountPrice !== undefined) {
+      updateData.discountPrice = data.discountPrice ? new Prisma.Decimal(Number(data.discountPrice)) : null;
     }
+    if (data.gstRate !== undefined) updateData.gstRate = new Prisma.Decimal(Number(data.gstRate));
+    if (data.shippingFee !== undefined) updateData.shippingFee = new Prisma.Decimal(Number(data.shippingFee));
+    if (data.stockQuantity !== undefined) updateData.stockQuantity = Number(data.stockQuantity);
+
+    const nextType = String(updateData.productType ?? existing.productType ?? '').toUpperCase();
+    const nextAwaiting = updateData.awaitingImage ?? existing.awaitingImage;
+    const nextImages = updateData.images ?? existing.images;
+    if (nextType === 'GEMSTONE' && updateData.isActive === true && (nextAwaiting || !Array.isArray(nextImages) || nextImages.length === 0)) {
+      throw new BadRequestException('Cannot publish gemstone until at least one real photograph is uploaded.');
+    }
+
     return this.prisma.product.update({
       where: { id },
       data: updateData,
+      include: { variants: true },
     });
+  }
+
+  async createProductVariant(productId: string, data: any) {
+    const product = await this.prisma.product.findUnique({ where: { id: productId } });
+    if (!product) throw new NotFoundException('Product not found.');
+    const priceNum = Number(data.price || 0);
+    if (priceNum <= 0) throw new BadRequestException('Variant selling price must be greater than ₹0.');
+
+    return this.prisma.productVariant.create({
+      data: {
+        productId,
+        name: String(data.name || '').trim() || 'Variant',
+        sku: data.sku?.trim() || null,
+        price: new Prisma.Decimal(priceNum),
+        discountPrice: data.discountPrice ? new Prisma.Decimal(Number(data.discountPrice)) : null,
+        stockQuantity: Number(data.stockQuantity || 0),
+        attributes: data.attributes || undefined,
+        isActive: data.isActive !== undefined ? Boolean(data.isActive) : true,
+      },
+    });
+  }
+
+  async updateProductVariant(variantId: string, data: any) {
+    const existing = await this.prisma.productVariant.findUnique({ where: { id: variantId } });
+    if (!existing) throw new NotFoundException('Variant not found.');
+    const updateData: any = {};
+    if (data.name !== undefined) updateData.name = String(data.name).trim();
+    if (data.sku !== undefined) updateData.sku = data.sku ? String(data.sku).trim() : null;
+    if (data.price !== undefined) updateData.price = new Prisma.Decimal(Number(data.price));
+    if (data.discountPrice !== undefined) {
+      updateData.discountPrice = data.discountPrice ? new Prisma.Decimal(Number(data.discountPrice)) : null;
+    }
+    if (data.stockQuantity !== undefined) updateData.stockQuantity = Number(data.stockQuantity);
+    if (data.attributes !== undefined) updateData.attributes = data.attributes;
+    if (data.isActive !== undefined) updateData.isActive = Boolean(data.isActive);
+
+    return this.prisma.productVariant.update({
+      where: { id: variantId },
+      data: updateData,
+    });
+  }
+
+  async deleteProductVariant(variantId: string) {
+    return this.prisma.productVariant.update({
+      where: { id: variantId },
+      data: { isActive: false },
+    });
+  }
+
+  async getGemstoneAnalytics() {
+    const gemstones = await this.prisma.product.findMany({
+      where: {
+        isDeleted: false,
+        OR: [{ productType: 'GEMSTONE' }, { category: { contains: 'Gemstone', mode: 'insensitive' } }],
+      },
+      include: {
+        variants: { where: { isActive: true } },
+        orderItems: {
+          include: {
+            order: { select: { status: true, paymentStatus: true, totalAmount: true, createdAt: true } },
+          },
+        },
+      },
+    });
+
+    const totalGemstones = gemstones.length;
+    const publishedGemstones = gemstones.filter((g) => g.isActive && !g.awaitingImage).length;
+    const lowStockGemstones = gemstones.filter((g) => g.stockQuantity > 0 && g.stockQuantity <= 3).length;
+    const outOfStockGemstones = gemstones.filter((g) => g.stockQuantity <= 0).length;
+
+    let totalOrders = 0;
+    let paidRevenue = 0;
+    for (const g of gemstones) {
+      for (const oi of g.orderItems) {
+        totalOrders++;
+        if (oi.order?.paymentStatus === PaymentStatus.SUCCESS) {
+          paidRevenue += Number(oi.totalPrice || 0);
+        }
+      }
+    }
+
+    return {
+      totalGemstones,
+      publishedGemstones,
+      lowStockGemstones,
+      outOfStockGemstones,
+      totalOrders,
+      paidRevenue: Math.round(paidRevenue * 100) / 100,
+    };
   }
 
   async deleteProduct(id: string) {

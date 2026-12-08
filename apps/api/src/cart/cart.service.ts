@@ -116,7 +116,10 @@ export class CartService {
 
   async updateItemQuantity(userId: string, cartItemId: string, quantity: number) {
     const cart = await this.getOrCreateCart(userId);
-    const item = await this.prisma.cartItem.findUnique({ where: { id: cartItemId } });
+    const item = await this.prisma.cartItem.findUnique({
+      where: { id: cartItemId },
+      include: { product: true, variant: true },
+    });
     if (!item || item.cartId !== cart.id) {
       throw new NotFoundException('Cart item not found.');
     }
@@ -124,9 +127,56 @@ export class CartService {
     if (quantity <= 0) {
       await this.prisma.cartItem.delete({ where: { id: cartItemId } });
     } else {
+      if (!item.product.isActive || item.product.isDeleted) {
+        throw new BadRequestException('This product is no longer available.');
+      }
+      const availableStock = item.variant ? item.variant.stockQuantity : item.product.stockQuantity;
+      if (availableStock < quantity) {
+        throw new BadRequestException(`Only ${availableStock} unit(s) available in stock.`);
+      }
       await this.prisma.cartItem.update({
         where: { id: cartItemId },
         data: { quantity },
+      });
+    }
+
+    return this.getCart(userId);
+  }
+
+  async updateItemVariant(userId: string, cartItemId: string, variantId: string) {
+    const cart = await this.getOrCreateCart(userId);
+    const item = await this.prisma.cartItem.findUnique({ where: { id: cartItemId } });
+    if (!item || item.cartId !== cart.id) {
+      throw new NotFoundException('Cart item not found.');
+    }
+
+    const variant = await this.prisma.productVariant.findFirst({
+      where: { id: variantId, productId: item.productId, isActive: true },
+    });
+    if (!variant) {
+      throw new BadRequestException('Selected weight variant is unavailable for this product.');
+    }
+    if (variant.stockQuantity < item.quantity) {
+      throw new BadRequestException(`Only ${variant.stockQuantity} unit(s) available for ${variant.name}.`);
+    }
+
+    const existingWithVariant = await this.prisma.cartItem.findFirst({
+      where: { cartId: cart.id, productId: item.productId, variantId },
+    });
+
+    if (existingWithVariant && existingWithVariant.id !== item.id) {
+      const combinedQty = existingWithVariant.quantity + item.quantity;
+      if (variant.stockQuantity < combinedQty) {
+        throw new BadRequestException(`Only ${variant.stockQuantity} unit(s) available for ${variant.name}.`);
+      }
+      await this.prisma.$transaction([
+        this.prisma.cartItem.update({ where: { id: existingWithVariant.id }, data: { quantity: combinedQty } }),
+        this.prisma.cartItem.delete({ where: { id: item.id } }),
+      ]);
+    } else {
+      await this.prisma.cartItem.update({
+        where: { id: cartItemId },
+        data: { variantId },
       });
     }
 

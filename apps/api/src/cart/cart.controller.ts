@@ -53,6 +53,16 @@ export class CartController {
     return this.cartService.updateItemQuantity(user.id, id, quantity);
   }
 
+  @Patch('items/:id/variant')
+  @ApiOperation({ summary: 'Change weight/SKU variant for a cart item' })
+  async updateVariant(
+    @CurrentUser() user: any,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body('variantId', ParseUUIDPipe) variantId: string,
+  ) {
+    return this.cartService.updateItemVariant(user.id, id, variantId);
+  }
+
   @Delete('items/:id')
   @ApiOperation({ summary: 'Remove item from cart' })
   async removeItem(

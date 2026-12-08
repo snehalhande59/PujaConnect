@@ -37,157 +37,222 @@ export class OrdersService {
       });
     }
 
-    // 2. Ensure valid shipping address
+    // 2. Validate shipping address
     let address: any = null;
     if (shippingAddressId) {
-      address = await this.prisma.address.findUnique({ where: { id: shippingAddressId } }).catch(() => null);
+      address = await this.prisma.address.findFirst({
+        where: { id: shippingAddressId, customerProfileId: customer.id },
+      }).catch(() => null);
     }
 
     if (!address) {
       address = await this.prisma.address.findFirst({
         where: { customerProfileId: customer.id },
+        orderBy: { isDefault: 'desc' },
       });
     }
 
     if (!address) {
-      address = await this.prisma.address.create({
-        data: {
-          customerProfileId: customer.id,
-          fullName: `${customer.firstName} ${customer.lastName || ''}`.trim() || 'Devotee Customer',
-          phoneNumber: customer.user?.phoneNumber || '9876543210',
-          addressLine1: 'Main Sacred Residence, Devotee Bhavan',
-          city: customer.city || 'Pune',
-          state: 'Maharashtra',
-          pincode: '411001',
-          isDefault: true,
-        },
-      });
+      throw new BadRequestException('Delivery address is required before checkout.');
     }
 
-    // 3. Resolve order items from Cart or direct items
-    let cart = await this.prisma.cart.findUnique({
+    // 3. Resolve order items strictly from authenticated Cart or explicit directItems with server-side validation
+    const cart = await this.prisma.cart.findUnique({
       where: { customerProfileId: customer.id },
       include: {
         items: {
-          include: { product: true },
+          include: { product: true, variant: true },
         },
       },
     });
 
-    let orderItemsData: Array<{ productId: string; quantity: number; unitPrice: number; totalPrice: number }> = [];
+    const sourceItems: Array<{ productId: string; variantId?: string; quantity: number }> =
+      cart && cart.items.length > 0
+        ? cart.items.map((i) => ({
+            productId: i.productId,
+            variantId: i.variantId || undefined,
+            quantity: i.quantity,
+          }))
+        : Array.isArray(directItems)
+          ? directItems
+          : [];
 
-    if (cart && cart.items.length > 0) {
-      orderItemsData = cart.items.map((item) => ({
-        productId: item.productId,
-        quantity: item.quantity,
-        unitPrice: Number(item.product.discountPrice || item.product.price),
-        totalPrice: Number(item.product.discountPrice || item.product.price) * item.quantity,
-      }));
-    } else if (directItems && directItems.length > 0) {
-      for (const di of directItems) {
-        const prod = await this.prisma.product.findUnique({ where: { id: di.productId } }).catch(() => null);
-        if (prod) {
-          const qty = di.quantity || 1;
-          const uPrice = Number(prod.discountPrice || prod.price);
-          orderItemsData.push({
-            productId: prod.id,
-            quantity: qty,
-            unitPrice: uPrice,
-            totalPrice: uPrice * qty,
-          });
+    if (sourceItems.length === 0) {
+      throw new BadRequestException('Shopping cart is empty. Please add products before checkout.');
+    }
+
+    const orderItemsData: Array<{
+      productId: string;
+      variantId?: string;
+      variantName?: string;
+      quantity: number;
+      unitPrice: number;
+      totalPrice: number;
+    }> = [];
+
+    let subtotal = 0;
+    let taxAmount = 0;
+    let shippingFee = 0;
+
+    for (const si of sourceItems) {
+      const qty = Number(si.quantity || 0);
+      if (!Number.isInteger(qty) || qty <= 0) {
+        throw new BadRequestException('Invalid item quantity.');
+      }
+
+      const product = await this.prisma.product.findUnique({ where: { id: si.productId } });
+      if (!product || !product.isActive || product.isDeleted) {
+        throw new BadRequestException('One or more selected products are no longer available.');
+      }
+
+      let unitPrice = Number(product.discountPrice ?? product.price);
+      let availableStock = product.stockQuantity;
+      let resolvedVariantName: string | undefined;
+
+      if (si.variantId) {
+        const variant = await this.prisma.productVariant.findFirst({
+          where: { id: si.variantId, productId: product.id, isActive: true },
+        });
+        if (!variant) {
+          throw new BadRequestException(`Selected variant for ${product.name} is unavailable.`);
+        }
+        unitPrice = Number(variant.discountPrice ?? variant.price);
+        availableStock = variant.stockQuantity;
+        resolvedVariantName = variant.name;
+      }
+
+      if (availableStock < qty) {
+        throw new BadRequestException(
+          `Insufficient stock for ${product.name}${resolvedVariantName ? ` (${resolvedVariantName})` : ''}. Only ${availableStock} left.`,
+        );
+      }
+
+      const lineTotal = Math.round(unitPrice * qty * 100) / 100;
+      subtotal += lineTotal;
+      taxAmount += Math.round(((lineTotal * Number(product.gstRate || 0)) / 100) * 100) / 100;
+      shippingFee = Math.max(shippingFee, Number(product.shippingFee || 0));
+
+      orderItemsData.push({
+        productId: product.id,
+        ...(si.variantId ? { variantId: si.variantId } : {}),
+        ...(resolvedVariantName ? { variantName: resolvedVariantName } : {}),
+        quantity: qty,
+        unitPrice,
+        totalPrice: lineTotal,
+      });
+    }
+
+    subtotal = Math.round(subtotal * 100) / 100;
+    taxAmount = Math.round(taxAmount * 100) / 100;
+    if (shippingFee === 0 && subtotal < 999) {
+      shippingFee = 79;
+    }
+
+    // Optional coupon validation
+    let discountAmount = 0;
+    let appliedCoupon: string | undefined;
+    if (couponCode?.trim()) {
+      const coupon = await this.prisma.coupon.findUnique({
+        where: { code: couponCode.trim().toUpperCase() },
+      });
+      if (coupon && coupon.isActive) {
+        const now = new Date();
+        if (now >= coupon.validFrom && now <= coupon.validUntil && subtotal >= Number(coupon.minSpend || 0)) {
+          const pct = Number(coupon.discountPct || 0);
+          discountAmount = pct > 0 ? (subtotal * pct) / 100 : Number(coupon.discountAmount || 0);
+          if (coupon.maxDiscount && Number(coupon.maxDiscount) > 0 && discountAmount > Number(coupon.maxDiscount)) {
+            discountAmount = Number(coupon.maxDiscount);
+          }
+          discountAmount = Math.min(subtotal, Math.round(discountAmount * 100) / 100);
+          appliedCoupon = coupon.code;
         }
       }
     }
 
-    // If still no items, fallback to any available default product in PostgreSQL
-    if (orderItemsData.length === 0) {
-      const fallbackProd = await this.prisma.product.findFirst({
-        where: { isActive: true, isDeleted: false },
-      });
-      if (fallbackProd) {
-        const uPrice = Number(fallbackProd.discountPrice || fallbackProd.price);
-        orderItemsData.push({
-          productId: fallbackProd.id,
-          quantity: 1,
-          unitPrice: uPrice,
-          totalPrice: uPrice,
-        });
-      } else {
-        throw new BadRequestException('Shopping cart is empty. Please select a puja kit to order.');
-      }
-    }
-
-    const subtotal = orderItemsData.reduce((sum, item) => sum + item.totalPrice, 0);
-    const shippingFee = subtotal >= 999 ? 0 : 79;
-    const totalAmount = subtotal + shippingFee;
+    const totalAmount = Math.max(0, Math.round((subtotal + taxAmount + shippingFee - discountAmount) * 100) / 100);
     const orderNumber = `ORD-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
 
-    // 4. Create Order in PostgreSQL
-    const order = await this.prisma.order.create({
-      data: {
-        orderNumber,
-        customerProfileId: customer.id,
-        shippingAddressId: address.id,
-        subtotal,
-        shippingFee,
-        totalAmount,
-        status: OrderStatus.CONFIRMED,
-        orderItems: {
-          create: orderItemsData,
+    const isCash = paymentDetails?.method === 'CASH';
+
+    // Never mark an online Razorpay order as PAID from a frontend-only message.
+    // Online orders start in PENDING status until Razorpay HMAC verification succeeds.
+    const order = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.order.create({
+        data: {
+          orderNumber,
+          customerProfileId: customer.id,
+          shippingAddressId: address.id,
+          subtotal,
+          taxAmount,
+          shippingFee,
+          discountAmount,
+          totalAmount,
+          couponCode: appliedCoupon,
+          status: isCash ? OrderStatus.CONFIRMED : OrderStatus.PENDING,
+          paymentStatus: PaymentStatus.PENDING,
+          orderItems: {
+            create: orderItemsData,
+          },
         },
-      },
-      include: {
-        orderItems: {
-          include: { product: true },
+        include: {
+          orderItems: {
+            include: { product: true, variant: true },
+          },
+          shippingAddress: true,
         },
-        shippingAddress: true,
-      },
+      });
+
+      if (isCash) {
+        // Reserve stock for confirmed Cash On Delivery order
+        for (const item of orderItemsData) {
+          if (item.variantId) {
+            const dec = await tx.productVariant.updateMany({
+              where: { id: item.variantId, stockQuantity: { gte: item.quantity } },
+              data: { stockQuantity: { decrement: item.quantity } },
+            });
+            if (dec.count === 0) throw new BadRequestException('Selected variant went out of stock.');
+          } else {
+            const dec = await tx.product.updateMany({
+              where: { id: item.productId, stockQuantity: { gte: item.quantity } },
+              data: { stockQuantity: { decrement: item.quantity } },
+            });
+            if (dec.count === 0) throw new BadRequestException('Selected product went out of stock.');
+          }
+        }
+
+        await tx.payment.create({
+          data: {
+            paymentNumber: `PAY-COD-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`,
+            orderId: created.id,
+            amount: totalAmount,
+            currency: 'INR',
+            paymentMethod: PaymentMethod.CASH,
+            paymentStatus: PaymentStatus.PENDING,
+            metadata: { mode: 'CASH_ON_DELIVERY' },
+          },
+        });
+
+        if (cart) {
+          await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
+        }
+      }
+
+      return created;
     });
 
-    // 5. Clear cart if cart existed
-    if (cart) {
-      await this.prisma.cartItem.deleteMany({ where: { cartId: cart.id } }).catch(() => {});
+    if (isCash) {
+      try {
+        await this.prisma.notification.create({
+          data: {
+            userId,
+            title: 'Store Order Confirmed (COD)',
+            message: `Your order #${orderNumber} for ₹${totalAmount} has been placed with Cash on Delivery.`,
+            type: 'ORDER',
+            link: '/customer/orders',
+          },
+        });
+      } catch {}
     }
-
-    // 6. Record verified transaction in Payment table for Admin ledger
-    try {
-      const isCash = paymentDetails?.method === 'CASH';
-      const payNumber = `PAY-STORE-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
-      const pMethod = isCash ? PaymentMethod.CASH : PaymentMethod.RAZORPAY;
-      const gatewayPayId = paymentDetails?.paymentId || `PAY_STORE_${Date.now()}`;
-      const gatewayOrderId = paymentDetails?.orderId || orderNumber;
-
-      const payment = await this.prisma.payment.create({
-        data: {
-          paymentNumber: payNumber,
-          orderId: order.id,
-          amount: totalAmount,
-          currency: 'INR',
-          paymentMethod: pMethod,
-          paymentStatus: PaymentStatus.SUCCESS,
-          razorpayPaymentId: gatewayPayId,
-          razorpayOrderId: gatewayOrderId,
-          metadata: paymentDetails ? JSON.parse(JSON.stringify(paymentDetails)) : undefined,
-        },
-      });
-
-      this.logger.log(`Created store payment record: ${payment.paymentNumber} for Order: ${order.orderNumber} - Amount: ₹${totalAmount}`);
-    } catch (payErr: any) {
-      this.logger.error(`Failed to record store payment: ${payErr?.message}`);
-    }
-
-    // 7. Notification
-    try {
-      await this.prisma.notification.create({
-        data: {
-          userId,
-          title: 'Samagri Order Placed',
-          message: `Your sacred kit order #${orderNumber} for ₹${totalAmount} has been placed successfully.`,
-          type: 'ORDER',
-          link: '/orders',
-        },
-      });
-    } catch {}
 
     return order;
   }
@@ -200,7 +265,7 @@ export class OrdersService {
       where: { customerProfileId: customer.id },
       include: {
         orderItems: {
-          include: { product: true },
+          include: { product: true, variant: true },
         },
         shippingAddress: true,
         payments: true,

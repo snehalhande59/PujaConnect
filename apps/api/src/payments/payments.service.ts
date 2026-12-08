@@ -471,7 +471,7 @@ export class PaymentsService {
 
     const order = await this.prisma.order.findFirst({
       where: { id: dto.orderId, customerProfileId: customer.id },
-      include: { payments: true },
+      include: { payments: true, orderItems: true },
     });
     if (!order) throw new NotFoundException('Order not found.');
 
@@ -515,9 +515,48 @@ export class PaymentsService {
           ...(order.status === OrderStatus.PENDING ? { status: OrderStatus.CONFIRMED } : {}),
         },
       });
+
+      // Decrement inventory ONLY after verified payment
+      for (const item of order.orderItems) {
+        if (item.variantId) {
+          const dec = await tx.productVariant.updateMany({
+            where: { id: item.variantId, stockQuantity: { gte: item.quantity } },
+            data: { stockQuantity: { decrement: item.quantity } },
+          });
+          if (dec.count === 0) {
+            throw new BadRequestException('Selected product variant is out of stock.');
+          }
+        } else {
+          const dec = await tx.product.updateMany({
+            where: { id: item.productId, stockQuantity: { gte: item.quantity } },
+            data: { stockQuantity: { decrement: item.quantity } },
+          });
+          if (dec.count === 0) {
+            throw new BadRequestException('Selected product is out of stock.');
+          }
+        }
+      }
+
+      // Clear customer cart items once payment is verified
+      const cart = await tx.cart.findUnique({ where: { customerProfileId: customer.id } });
+      if (cart) {
+        await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
+      }
     });
 
-    return { verified: true, orderId: order.id, paymentStatus: PaymentStatus.SUCCESS };
+    try {
+      await this.prisma.notification.create({
+        data: {
+          userId,
+          title: 'Gemstone & Store Payment Verified',
+          message: `Payment confirmed for order #${order.orderNumber} (₹${order.totalAmount}).`,
+          type: 'ORDER',
+          link: '/customer/orders',
+        },
+      });
+    } catch {}
+
+    return { verified: true, orderId: order.id, orderNumber: order.orderNumber, paymentStatus: PaymentStatus.SUCCESS };
   }
 
   async handleShoppingOrderWebhook(body: any, signature: string) {
@@ -541,7 +580,7 @@ export class PaymentsService {
       if (rzpOrderId) {
         const payment = await this.prisma.payment.findFirst({
           where: { razorpayOrderId: rzpOrderId, orderId: { not: null } },
-          include: { order: true },
+          include: { order: { include: { orderItems: true } } },
         });
         if (payment && payment.paymentStatus !== PaymentStatus.SUCCESS && payment.order) {
           await this.prisma.$transaction(async (tx) => {
@@ -556,6 +595,19 @@ export class PaymentsService {
                 ...(payment.order!.status === OrderStatus.PENDING ? { status: OrderStatus.CONFIRMED } : {}),
               },
             });
+            for (const item of payment.order!.orderItems) {
+              if (item.variantId) {
+                await tx.productVariant.updateMany({
+                  where: { id: item.variantId, stockQuantity: { gte: item.quantity } },
+                  data: { stockQuantity: { decrement: item.quantity } },
+                });
+              } else {
+                await tx.product.updateMany({
+                  where: { id: item.productId, stockQuantity: { gte: item.quantity } },
+                  data: { stockQuantity: { decrement: item.quantity } },
+                });
+              }
+            }
           });
         }
       }

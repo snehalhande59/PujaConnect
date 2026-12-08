@@ -38,6 +38,7 @@ import {
   Flame,
   CreditCard,
   BarChart3,
+  Gem,
 } from 'lucide-react';
 import { getSavedUserProfile, clearClientSession, AuthUser, getClientToken } from '@/lib/auth';
 
@@ -75,6 +76,7 @@ const navSections: NavSection[] = [
       { name: 'Puja Management', href: '/admin/pujas', icon: Flame },
       { name: 'Astrology / Horoscope', href: '/admin/horoscope', icon: Sparkles },
       { name: 'Puja Kits', href: '/admin/pujas?view=kits', icon: Package },
+      { name: 'Gemstone Management', href: '/admin/gemstones', icon: Gem },
       { name: 'Products', href: '/admin/products', icon: ShoppingBag },
       { name: 'Categories', href: '/admin/categories', icon: Layers },
       { name: 'Orders', href: '/admin/orders', icon: Package },

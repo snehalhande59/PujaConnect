@@ -18,6 +18,7 @@ export class ProductsController {
   @ApiQuery({ name: 'category', required: false })
   @ApiQuery({ name: 'subCategory', required: false })
   @ApiQuery({ name: 'planet', required: false })
+  @ApiQuery({ name: 'rashi', required: false })
   @ApiQuery({ name: 'search', required: false })
   @ApiQuery({ name: 'sort', required: false })
   async findAll(
@@ -25,10 +26,17 @@ export class ProductsController {
     @Query('category') category?: string,
     @Query('subCategory') subCategory?: string,
     @Query('planet') planet?: string,
+    @Query('rashi') rashi?: string,
     @Query('search') search?: string,
     @Query('sort') sort?: string,
   ) {
-    return this.productsService.findAll({ productType, category, subCategory, planet, search, sort });
+    return this.productsService.findAll({ productType, category, subCategory, planet, rashi, search, sort });
+  }
+
+  @Get('rashis')
+  @ApiOperation({ summary: 'Get 12 Vedic Rashis mapped with verified gemstone inventory from PostgreSQL' })
+  async getRashisWithGemstones() {
+    return this.productsService.getRashisWithGemstones();
   }
 
   @Get('wishlist/me')

@@ -12,12 +12,14 @@ import {
   Platform,
   StatusBar,
   ScrollView,
+  Modal,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { api } from '../../api/client';
-import { Product } from '../../types';
+import { Product, ProductVariant } from '../../types';
 import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -28,12 +30,17 @@ interface CustomerStoreScreenProps {
 
 const STORE_CATEGORIES = [
   'All (सर्व)',
+  'रत्ने (Gemstones)',
+  'रुद्राक्ष (Rudraksha)',
   'संपूर्ण पूजा किट्स (Kits & Combos)',
   'पवित्र द्रव्ये (Sacred Liquids)',
   'धूप व अगरबत्ती (Incense)',
   'पूजा भांडी (Utensils)',
   'हवन व यज्ञ (Havan Samagri)',
 ];
+
+const RASHI_DISCLOSURE_DEFAULT =
+  'Rashi-based gemstone associations are traditional astrological information. Personal gemstone suitability may depend on the complete birth chart and individual tradition.';
 
 const COMPLETE_PUJA_KITS: Product[] = [
   {
@@ -118,17 +125,42 @@ export const CustomerStoreScreen: React.FC<CustomerStoreScreenProps> = ({ onBack
     ? (StatusBar.currentHeight || 28) + 8
     : Math.max(insets.top, 20) + 6;
 
-  const [products, setProducts] = useState<Product[]>(COMPLETE_PUJA_KITS);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [rashis, setRashis] = useState<any[]>([]);
+  const [rashiDisclosure, setRashiDisclosure] = useState<string>(RASHI_DISCLOSURE_DEFAULT);
+  const [selectedRashi, setSelectedRashi] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState('All (सर्व)');
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [addingId, setAddingId] = useState<string | null>(null);
 
+  // Product / Gemstone Details Modal state
+  const [detailProduct, setDetailProduct] = useState<Product | null>(null);
+  const [detailVariant, setDetailVariant] = useState<ProductVariant | null>(null);
+  const [detailQty, setDetailQty] = useState(1);
+  const [detailImgIdx, setDetailImgIdx] = useState(0);
+  const [imageZoomed, setImageZoomed] = useState(false);
+  const [detailRashiNote, setDetailRashiNote] = useState<string | null>(null);
+
+  const openProductDetail = (prod: Product, rashiLabel?: string) => {
+    setDetailProduct(prod);
+    const activeVariants = (prod.variants || []).filter((v) => v.isActive !== false);
+    setDetailVariant(activeVariants[0] || null);
+    setDetailQty(1);
+    setDetailImgIdx(0);
+    setImageZoomed(false);
+    setDetailRashiNote(rashiLabel || null);
+  };
+
   const fetchProducts = async () => {
     try {
       setLoading(true);
-      const categoryParam = selectedCategory.includes('Kits')
+      const isGemstoneCat = selectedCategory.includes('Gemstones');
+      const isRudrakshaCat = selectedCategory.includes('Rudraksha');
+      const categoryParam = isGemstoneCat || isRudrakshaCat
+        ? undefined
+        : selectedCategory.includes('Kits')
         ? 'Kits & Combos'
         : selectedCategory.includes('Liquids')
         ? 'Sacred Liquids'
@@ -140,30 +172,25 @@ export const CustomerStoreScreen: React.FC<CustomerStoreScreenProps> = ({ onBack
         ? 'Havan & Yagya'
         : undefined;
 
-      const res = await api.getProducts({
-        search: searchQuery.trim() || undefined,
-        category: categoryParam,
-      }).catch(() => []);
+      const [res, rashiRes] = await Promise.all([
+        api.getProducts({
+          productType: isGemstoneCat || selectedRashi ? 'GEMSTONE' : isRudrakshaCat ? 'RUDRAKSHA' : undefined,
+          rashi: selectedRashi || undefined,
+          search: searchQuery.trim() || undefined,
+          category: categoryParam,
+        }).catch(() => []),
+        api.getRashiGemstones().catch(() => null),
+      ]);
 
-      if (Array.isArray(res) && res.length > 0) {
+      if (Array.isArray(res)) {
         setProducts(res);
-      } else {
-        // Filter preset complete kits
-        let filtered = [...COMPLETE_PUJA_KITS];
-        if (categoryParam) {
-          filtered = filtered.filter((p) => p.category === categoryParam);
-        }
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase();
-          filtered = filtered.filter(
-            (p) => p.name.toLowerCase().includes(q) || p.description?.toLowerCase().includes(q)
-          );
-        }
-        setProducts(filtered);
+      }
+      if (rashiRes?.rashis) {
+        setRashis(rashiRes.rashis);
+        if (rashiRes.disclosure) setRashiDisclosure(rashiRes.disclosure);
       }
     } catch (e) {
       console.warn('Error fetching products:', e);
-      setProducts(COMPLETE_PUJA_KITS);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -172,24 +199,40 @@ export const CustomerStoreScreen: React.FC<CustomerStoreScreenProps> = ({ onBack
 
   useEffect(() => {
     fetchProducts();
-  }, [selectedCategory]);
+  }, [selectedCategory, selectedRashi]);
 
-  const handleAddToCart = async (product: Product) => {
+  const handleAddToCart = async (product: Product, qty = 1, variantId?: string, goCart = false) => {
+    const prodAwaiting = Boolean(product.awaitingImage) || !product.images || product.images.length === 0;
+    const isGemstone = String(product.productType || '').toUpperCase() === 'GEMSTONE';
+    if (isGemstone && prodAwaiting) {
+      Alert.alert('Image Pending', 'Real photograph verification for this gemstone is pending.');
+      return;
+    }
     try {
       setAddingId(product.id);
-      await addToCart(product.id, 1);
-    } catch (e) {
-      console.warn('Error adding to cart:', e);
+      await addToCart(product.id, qty, variantId);
+      if (goCart) {
+        setDetailProduct(null);
+        onNavigateCart();
+      } else {
+        Alert.alert('Added to Cart', `${product.name} (${qty}) added to your cart.`);
+      }
+    } catch (e: any) {
+      Alert.alert('Cart Error', e?.message || 'Unable to add item to cart.');
     } finally {
       setAddingId(null);
     }
   };
 
-  // Compute total cart value
-  const cartSubtotal = (cart?.items || []).reduce(
-    (sum, item) => sum + (parseFloat(String(item.product?.price || 0)) || 0) * item.quantity,
-    0
-  );
+  // Compute total cart value cleanly using variant price when present
+  const cartSubtotal =
+    cart?.subtotal ??
+    (cart?.items || []).reduce((sum, item) => {
+      const uPrice = Number(
+        item.variant?.discountPrice ?? item.variant?.price ?? item.product?.discountPrice ?? item.product?.price ?? 0,
+      );
+      return sum + uPrice * item.quantity;
+    }, 0);
 
   return (
     <View style={styles.safe}>
@@ -282,6 +325,93 @@ export const CustomerStoreScreen: React.FC<CustomerStoreScreenProps> = ({ onBack
           data={products}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[styles.listContent, itemCount > 0 && { paddingBottom: 100 }]}
+          ListHeaderComponent={
+            rashis.length > 0 ? (
+              <View style={{ marginBottom: 14 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: '#832812' }}>
+                      💎 Shop Gemstones by Your Rashi
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#92400E', marginTop: 1 }}>
+                      तुमच्या राशीनुसार रत्ने निवडा (Traditional 12 Rashi Mapping)
+                    </Text>
+                  </View>
+                  {selectedRashi && (
+                    <TouchableOpacity
+                      onPress={() => setSelectedRashi(null)}
+                      style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: colors.primary }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>Clear ({selectedRashi})</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 8 }}>
+                  {rashis.map((r) => {
+                    const isSelected = selectedRashi === r.key;
+                    const primaryProd = r.products?.[0] || null;
+                    return (
+                      <View
+                        key={r.key}
+                        style={{
+                          width: 154,
+                          backgroundColor: isSelected ? '#FFFBEB' : '#FFFFFF',
+                          borderRadius: 14,
+                          padding: 10,
+                          borderWidth: isSelected ? 1.5 : 1,
+                          borderColor: isSelected ? '#B45309' : '#F1E5D1',
+                        }}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                          <Text style={{ fontSize: 20 }}>{r.symbol}</Text>
+                          <Text style={{ fontSize: 10, fontWeight: '700', color: '#B45309', backgroundColor: '#FEF3C7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8 }}>
+                            {r.rulingPlanet}
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>{r.nameMr}</Text>
+                        <Text style={{ fontSize: 10, color: '#64748B', marginBottom: 6 }}>{r.nameEn}</Text>
+                        {r.thumbnail ? (
+                          <Image source={{ uri: r.thumbnail }} style={{ width: '100%', height: 74, borderRadius: 8, marginBottom: 6 }} resizeMode="cover" />
+                        ) : (
+                          <View style={{ width: '100%', height: 74, borderRadius: 8, backgroundColor: '#F8FAFC', borderWidth: 1, borderStyle: 'dashed', borderColor: '#CBD5E1', alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}>
+                            <Ionicons name="diamond-outline" size={20} color="#94A3B8" />
+                            <Text style={{ fontSize: 9, color: '#64748B', marginTop: 2 }}>Image Pending</Text>
+                          </View>
+                        )}
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#78350F' }} numberOfLines={1}>{r.gemstoneEn}</Text>
+                        <Text style={{ fontSize: 10, color: '#92400E', marginBottom: 8 }} numberOfLines={1}>{r.gemstoneMr}</Text>
+                        <TouchableOpacity
+                          onPress={() => {
+                            if (primaryProd) {
+                              openProductDetail(primaryProd, `${r.symbol} ${r.nameMr} (${r.nameEn}) — ${r.gemstoneEn}`);
+                            } else {
+                              setSelectedRashi(r.key);
+                              setSelectedCategory('रत्ने (Gemstones)');
+                            }
+                          }}
+                          style={{
+                            backgroundColor: primaryProd ? colors.primary : '#F1F5F9',
+                            borderRadius: 8,
+                            paddingVertical: 6,
+                            alignItems: 'center',
+                          }}
+                        >
+                          <Text style={{ fontSize: 10, fontWeight: '700', color: primaryProd ? '#FFFFFF' : '#475569' }}>
+                            {primaryProd ? 'View Gemstone' : 'Awaiting Stock'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
+                </ScrollView>
+
+                <Text style={{ fontSize: 10, color: '#64748B', marginTop: 8, lineHeight: 14 }}>
+                  ⓘ {rashiDisclosure}
+                </Text>
+              </View>
+            ) : undefined
+          }
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -301,22 +431,32 @@ export const CustomerStoreScreen: React.FC<CustomerStoreScreenProps> = ({ onBack
           }
           renderItem={({ item }) => {
             const isAdding = addingId === item.id;
+            const isGemstone = String(item.productType || '').toUpperCase() === 'GEMSTONE';
+            const hasImage = !item.awaitingImage && item.images && item.images.length > 0;
+            const outOfStock = (item.stockQuantity || 0) <= 0 && (!item.variants || item.variants.every((v) => v.stockQuantity <= 0));
             const hasDiscount = item.discountPrice && Number(item.discountPrice) > Number(item.price);
             const savingsPercent = hasDiscount
               ? Math.round(((Number(item.discountPrice) - Number(item.price)) / Number(item.discountPrice)) * 100)
               : 0;
 
             return (
-              <View style={styles.productCard}>
+              <TouchableOpacity
+                activeOpacity={0.9}
+                onPress={() => openProductDetail(item)}
+                style={styles.productCard}
+              >
                 <View style={styles.cardHeaderRow}>
                   <View style={styles.productImgContainer}>
-                    {item.images && item.images.length > 0 ? (
-                      <Image source={{ uri: item.images[0] }} style={styles.productImage} resizeMode="cover" />
+                    {hasImage ? (
+                      <Image source={{ uri: item.images![0] }} style={styles.productImage} resizeMode="cover" />
                     ) : (
-                      <Ionicons name="sparkles" size={32} color={colors.secondary} />
+                      <View style={{ alignItems: 'center', justifyContent: 'center', padding: 6 }}>
+                        <Ionicons name="diamond-outline" size={28} color="#94A3B8" />
+                        <Text style={{ fontSize: 9, color: '#64748B', marginTop: 2, textAlign: 'center' }}>Image Pending</Text>
+                      </View>
                     )}
                     <View style={styles.pureBadge}>
-                      <Text style={styles.pureText}>🚩 १००% शुद्ध</Text>
+                      <Text style={styles.pureText}>{isGemstone ? '💎 Verified Ratna' : '🚩 १००% शुद्ध'}</Text>
                     </View>
                   </View>
 
@@ -325,51 +465,52 @@ export const CustomerStoreScreen: React.FC<CustomerStoreScreenProps> = ({ onBack
                       {item.name}
                     </Text>
 
-                    {/* Key Ingredients Pill List */}
-                    <View style={styles.ingredientsPillRow}>
-                      <Text style={styles.ingredientsPill}>🥥 नारळ</Text>
-                      <Text style={styles.ingredientsPill}>🪔 दिवा व तेल</Text>
-                      <Text style={styles.ingredientsPill}>🌸 फुले व वाती</Text>
-                      <Text style={styles.ingredientsPill}>✨ हळद-कुंकू</Text>
-                    </View>
+                    {item.planetAssociation && (
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#B45309', marginBottom: 4 }}>
+                        Planet: {item.planetAssociation} {item.variants && item.variants.length > 0 ? `• ${item.variants.length} Weights` : ''}
+                      </Text>
+                    )}
 
-                    <Text style={styles.productDesc} numberOfLines={3}>
-                      {item.description || 'पूजा, अभिषेक व यज्ञासाठी संपूर्ण शुद्ध वैदिक साहित्य.'}
+                    <Text style={styles.productDesc} numberOfLines={2}>
+                      {item.description}
                     </Text>
 
-                    {/* Price and Add Button */}
+                    {/* Price and Action Buttons */}
                     <View style={styles.cardFooter}>
                       <View>
                         <View style={styles.priceRow}>
-                          <Text style={styles.productPrice}>₹{item.price}</Text>
+                          <Text style={styles.productPrice}>₹{Number(item.price).toLocaleString('en-IN')}</Text>
                           {hasDiscount && (
-                            <Text style={styles.originalPrice}>₹{item.discountPrice}</Text>
+                            <Text style={styles.originalPrice}>₹{Number(item.discountPrice).toLocaleString('en-IN')}</Text>
                           )}
                         </View>
+                        <Text style={{ fontSize: 10, color: outOfStock ? colors.error : '#15803D', fontWeight: '600' }}>
+                          {outOfStock ? 'Out of Stock' : `In Stock (${item.stockQuantity})`}
+                        </Text>
                         {savingsPercent > 0 && (
-                          <Text style={styles.savingTag}>{savingsPercent}% बचत (Vedic Discount)</Text>
+                          <Text style={styles.savingTag}>{savingsPercent}% OFF</Text>
                         )}
                       </View>
 
                       <TouchableOpacity
-                        style={styles.addBtn}
-                        onPress={() => handleAddToCart(item)}
-                        disabled={isAdding}
+                        style={[styles.addBtn, (outOfStock || (isGemstone && !hasImage)) && { opacity: 0.45 }]}
+                        onPress={() => isGemstone ? openProductDetail(item) : handleAddToCart(item, 1, item.variants?.[0]?.id)}
+                        disabled={isAdding || outOfStock}
                         activeOpacity={0.8}
                       >
                         {isAdding ? (
                           <ActivityIndicator size="small" color={colors.textWhite} />
                         ) : (
                           <>
-                            <Ionicons name="bag-add" size={16} color={colors.textWhite} />
-                            <Text style={styles.addBtnText}>किट बुक करा</Text>
+                            <Ionicons name={isGemstone ? 'eye-outline' : 'bag-add'} size={15} color={colors.textWhite} />
+                            <Text style={styles.addBtnText}>{isGemstone ? 'Select Weight' : 'Add to Cart'}</Text>
                           </>
                         )}
                       </TouchableOpacity>
                     </View>
                   </View>
                 </View>
-              </View>
+              </TouchableOpacity>
             );
           }}
         />
@@ -390,6 +531,194 @@ export const CustomerStoreScreen: React.FC<CustomerStoreScreenProps> = ({ onBack
           </TouchableOpacity>
         </View>
       )}
+
+      {/* Product & Gemstone Details Modal */}
+      <Modal
+        visible={Boolean(detailProduct)}
+        animationType="slide"
+        onRequestClose={() => setDetailProduct(null)}
+      >
+        {detailProduct && (() => {
+          const imgs = (!detailProduct.awaitingImage && detailProduct.images) ? detailProduct.images : [];
+          const activeImg = imgs[detailImgIdx] || imgs[0] || null;
+          const variants = (detailProduct.variants || []).filter((v) => v.isActive !== false);
+          const unitPrice = Number(
+            detailVariant?.discountPrice ?? detailVariant?.price ?? detailProduct.discountPrice ?? detailProduct.price ?? 0,
+          );
+          const comparePrice = detailVariant
+            ? Number(detailVariant.price)
+            : Number(detailProduct.price);
+          const mrpHigher = comparePrice > unitPrice;
+          const availStock = detailVariant ? detailVariant.stockQuantity : detailProduct.stockQuantity;
+          const meta: any = detailProduct.metadata || {};
+          const isGem = String(detailProduct.productType || '').toUpperCase() === 'GEMSTONE';
+          const canBuy = availStock > 0 && (!isGem || Boolean(activeImg));
+
+          return (
+            <View style={{ flex: 1, backgroundColor: '#FFFDF9', paddingTop: headerPaddingTop }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#F1E5D1' }}>
+                <TouchableOpacity onPress={() => setDetailProduct(null)} style={{ padding: 6 }}>
+                  <Ionicons name="close" size={24} color={colors.primary} />
+                </TouchableOpacity>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#832812', flex: 1, marginLeft: 8 }} numberOfLines={1}>
+                  {meta.nameMr ? `${meta.nameMr} • ${meta.nameEn || detailProduct.name}` : detailProduct.name}
+                </Text>
+                <TouchableOpacity onPress={() => { setDetailProduct(null); onNavigateCart(); }} style={{ padding: 6 }}>
+                  <Ionicons name="cart-outline" size={22} color={colors.primary} />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
+                {detailRashiNote && (
+                  <View style={{ backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A', borderRadius: 10, padding: 10, marginBottom: 10 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#78350F' }}>{detailRashiNote}</Text>
+                  </View>
+                )}
+
+                {/* Main Image + Thumbnail Gallery + Zoom Toggle */}
+                {activeImg ? (
+                  <View>
+                    <TouchableOpacity onPress={() => setImageZoomed(!imageZoomed)} activeOpacity={0.9}>
+                      <Image
+                        source={{ uri: activeImg }}
+                        style={{ width: '100%', height: imageZoomed ? 360 : 240, borderRadius: 14, backgroundColor: '#FFFFFF' }}
+                        resizeMode={imageZoomed ? 'contain' : 'cover'}
+                      />
+                      <View style={{ position: 'absolute', bottom: 8, right: 8, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
+                        <Text style={{ fontSize: 10, color: '#FFFFFF', fontWeight: '600' }}>
+                          {imageZoomed ? 'Tap to shrink' : 'Tap to zoom'}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                    {imgs.length > 1 && (
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }} contentContainerStyle={{ gap: 8 }}>
+                        {imgs.map((uri, idx) => (
+                          <TouchableOpacity key={`${uri}-${idx}`} onPress={() => setDetailImgIdx(idx)}>
+                            <Image
+                              source={{ uri }}
+                              style={{ width: 56, height: 56, borderRadius: 8, borderWidth: 2, borderColor: idx === detailImgIdx ? colors.primary : '#E2E8F0' }}
+                            />
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    )}
+                  </View>
+                ) : (
+                  <View style={{ height: 200, borderRadius: 14, backgroundColor: '#F8FAFC', borderWidth: 1, borderStyle: 'dashed', borderColor: '#CBD5E1', alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="diamond-outline" size={38} color="#94A3B8" />
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569', marginTop: 6 }}>Image Pending</Text>
+                    <Text style={{ fontSize: 10, color: '#64748B', marginTop: 2 }}>Admin verification &amp; photograph upload required before sale.</Text>
+                  </View>
+                )}
+
+                {/* Title & Pricing */}
+                <Text style={{ fontSize: 18, fontWeight: '800', color: '#0F172A', marginTop: 14 }}>{detailProduct.name}</Text>
+                {meta.nameMr && <Text style={{ fontSize: 13, fontWeight: '700', color: '#832812', marginTop: 2 }}>{meta.nameMr}</Text>}
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 8 }}>
+                  <Text style={{ fontSize: 22, fontWeight: '800', color: colors.primary }}>₹{unitPrice.toLocaleString('en-IN')}</Text>
+                  {mrpHigher && (
+                    <Text style={{ fontSize: 14, color: '#94A3B8', textDecorationLine: 'line-through' }}>
+                      ₹{comparePrice.toLocaleString('en-IN')}
+                    </Text>
+                  )}
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: availStock > 0 ? '#15803D' : colors.error, marginLeft: 'auto' }}>
+                    {availStock > 0 ? `In Stock (${availStock})` : 'Out of Stock'}
+                  </Text>
+                </View>
+
+                {/* Weight Variant Selector */}
+                {variants.length > 0 && (
+                  <View style={{ marginTop: 14 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#1E293B', marginBottom: 6 }}>Select Weight / Carat Variant:</Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      {variants.map((v) => {
+                        const active = detailVariant?.id === v.id;
+                        return (
+                          <TouchableOpacity
+                            key={v.id}
+                            onPress={() => { setDetailVariant(v); setDetailQty(1); }}
+                            style={{
+                              paddingHorizontal: 12,
+                              paddingVertical: 8,
+                              borderRadius: 10,
+                              borderWidth: 1.5,
+                              borderColor: active ? colors.primary : '#E2E8F0',
+                              backgroundColor: active ? '#FEF2F2' : '#FFFFFF',
+                            }}
+                          >
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: active ? colors.primary : '#0F172A' }}>{v.name}</Text>
+                            <Text style={{ fontSize: 10, color: '#64748B' }}>
+                              ₹{Number(v.discountPrice ?? v.price).toLocaleString('en-IN')} • {v.stockQuantity > 0 ? `${v.stockQuantity} left` : 'Out'}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
+
+                {/* Quantity Selector */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, backgroundColor: '#FFFFFF', borderRadius: 12, padding: 10, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#1E293B' }}>Quantity</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                    <TouchableOpacity onPress={() => setDetailQty((q) => Math.max(1, q - 1))} style={{ padding: 6, backgroundColor: '#F1F5F9', borderRadius: 8 }}>
+                      <Ionicons name="remove" size={16} color={colors.primary} />
+                    </TouchableOpacity>
+                    <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A' }}>{detailQty}</Text>
+                    <TouchableOpacity onPress={() => setDetailQty((q) => Math.min(Math.max(1, availStock), q + 1))} style={{ padding: 6, backgroundColor: '#F1F5F9', borderRadius: 8 }}>
+                      <Ionicons name="add" size={16} color={colors.primary} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {/* Verified Gemstone Specifications */}
+                <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A', marginTop: 16, marginBottom: 6 }}>
+                  Verified Product Specifications &amp; Certification
+                </Text>
+                <View style={{ backgroundColor: '#FFFFFF', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#E2E8F0', gap: 6 }}>
+                  <Text style={{ fontSize: 12, color: '#334155' }}>• Ruling Planet: {meta.rulingPlanet || detailProduct.planetAssociation || 'Pending Verification'}</Text>
+                  <Text style={{ fontSize: 12, color: '#334155' }}>• Rashi Association: {Array.isArray(meta.rashiAssociations) ? meta.rashiAssociations.join(', ') : 'Pending Verification'}</Text>
+                  <Text style={{ fontSize: 12, color: '#334155' }}>• Origin: {meta.origin || 'Pending Verification'}</Text>
+                  <Text style={{ fontSize: 12, color: '#334155' }}>• Classification: {meta.naturalOrSynthetic || 'Pending Verification'}</Text>
+                  <Text style={{ fontSize: 12, color: '#334155' }}>• Treatment Disclosure: {meta.treatmentDisclosure || 'Pending Verification'}</Text>
+                  <Text style={{ fontSize: 12, color: '#334155' }}>• Cut &amp; Shape / Clarity: {meta.cutShape || 'N/A'} • {meta.clarity || 'N/A'}</Text>
+                  <Text style={{ fontSize: 12, color: '#334155' }}>• Certificate: {meta.certificateIssuer ? `${meta.certificateIssuer} (#${meta.certificateNumber || '—'})` : (meta.certificationDetails || 'Pending Verification')}</Text>
+                  <Text style={{ fontSize: 12, color: '#334155' }}>• Delivery &amp; Return: {detailProduct.deliveryEstimate || 'Insured courier delivery'} • {meta.returnPolicy || 'Verified return policy'}</Text>
+                </View>
+
+                <Text style={{ fontSize: 12, color: '#475569', marginTop: 12, lineHeight: 18 }}>
+                  {detailProduct.description}
+                </Text>
+
+                {/* Required Traditional Disclosure */}
+                <View style={{ marginTop: 14, backgroundColor: '#F8FAFC', borderRadius: 10, padding: 10, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                  <Text style={{ fontSize: 11, color: '#475569', lineHeight: 16 }}>
+                    ⓘ {rashiDisclosure}
+                  </Text>
+                </View>
+              </ScrollView>
+
+              {/* Sticky Add to Cart + Buy Now */}
+              <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', gap: 10, padding: 14, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
+                <TouchableOpacity
+                  disabled={!canBuy || addingId === detailProduct.id}
+                  onPress={() => handleAddToCart(detailProduct, detailQty, detailVariant?.id, false)}
+                  style={{ flex: 1, paddingVertical: 12, borderRadius: 12, borderWidth: 1.5, borderColor: colors.primary, alignItems: 'center', opacity: canBuy ? 1 : 0.45 }}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: colors.primary }}>Add to Cart</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  disabled={!canBuy || addingId === detailProduct.id}
+                  onPress={() => handleAddToCart(detailProduct, detailQty, detailVariant?.id, true)}
+                  style={{ flex: 1, paddingVertical: 12, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', opacity: canBuy ? 1 : 0.45 }}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#FFFFFF' }}>Buy Now</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          );
+        })()}
+      </Modal>
     </View>
   );
 };

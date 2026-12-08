@@ -351,27 +351,51 @@ export class AdminController {
   // ==========================================
 
   @Get('products')
-  @ApiOperation({ summary: 'Get samagri products' })
+  @ApiOperation({ summary: 'Get samagri and gemstone products (includes variants)' })
   async getProducts(@Query() query: any) {
     return this.adminService.getProducts(query);
   }
 
   @Post('products')
-  @ApiOperation({ summary: 'Create a new samagri product' })
+  @ApiOperation({ summary: 'Create a new product or gemstone with variants and metadata' })
   async createProduct(@Body() data: any) {
     return this.adminService.createProduct(data);
   }
 
   @Patch('products/:id')
-  @ApiOperation({ summary: 'Update product details and stock' })
-  async updateProduct(@Param('id') id: string, @Body() data: any) {
+  @ApiOperation({ summary: 'Update product details, pricing, metadata, images, and stock' })
+  async updateProduct(@Param('id', ParseUUIDPipe) id: string, @Body() data: any) {
     return this.adminService.updateProduct(id, data);
   }
 
   @Delete('products/:id')
   @ApiOperation({ summary: 'Soft-delete a product' })
-  async deleteProduct(@Param('id') id: string) {
+  async deleteProduct(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminService.deleteProduct(id);
+  }
+
+  @Post('products/:id/variants')
+  @ApiOperation({ summary: 'Add weight/SKU variant to a gemstone or product' })
+  async createProductVariant(@Param('id', ParseUUIDPipe) id: string, @Body() data: any) {
+    return this.adminService.createProductVariant(id, data);
+  }
+
+  @Patch('products/variants/:variantId')
+  @ApiOperation({ summary: 'Update weight/SKU variant price and stock' })
+  async updateProductVariant(@Param('variantId', ParseUUIDPipe) variantId: string, @Body() data: any) {
+    return this.adminService.updateProductVariant(variantId, data);
+  }
+
+  @Delete('products/variants/:variantId')
+  @ApiOperation({ summary: 'Delete or deactivate weight/SKU variant' })
+  async deleteProductVariant(@Param('variantId', ParseUUIDPipe) variantId: string) {
+    return this.adminService.deleteProductVariant(variantId);
+  }
+
+  @Get('gemstones/analytics')
+  @ApiOperation({ summary: 'Get gemstone inventory, orders, and sales analytics' })
+  async getGemstoneAnalytics() {
+    return this.adminService.getGemstoneAnalytics();
   }
 
   // ==========================================

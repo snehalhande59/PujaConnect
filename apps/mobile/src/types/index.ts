@@ -119,6 +119,18 @@ export interface Puja {
   }>;
 }
 
+export interface ProductVariant {
+  id: string;
+  productId: string;
+  name: string;
+  sku?: string;
+  price: number;
+  discountPrice?: number;
+  stockQuantity: number;
+  attributes?: Record<string, any>;
+  isActive: boolean;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -129,6 +141,15 @@ export interface Product {
   discountPrice?: number;
   stockQuantity: number;
   images?: string[];
+  productType?: string;
+  subCategory?: string;
+  planetAssociation?: string;
+  awaitingImage?: boolean;
+  gstRate?: number;
+  shippingFee?: number;
+  deliveryEstimate?: string;
+  metadata?: Record<string, any>;
+  variants?: ProductVariant[];
   isActive?: boolean;
 }
 
@@ -136,8 +157,10 @@ export interface CartItem {
   id: string;
   cartId: string;
   productId: string;
+  variantId?: string;
   quantity: number;
   product: Product;
+  variant?: ProductVariant;
 }
 
 export interface Cart {
@@ -145,6 +168,9 @@ export interface Cart {
   items: CartItem[];
   totalItems: number;
   subtotal: number;
+  gstAmount?: number;
+  shippingFee?: number;
+  totalAmount?: number;
 }
 
 export interface Booking {

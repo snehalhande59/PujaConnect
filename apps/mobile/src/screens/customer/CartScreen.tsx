@@ -9,6 +9,7 @@ import {
   Alert,
   Platform,
   StatusBar,
+  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -36,7 +37,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   onContinueShopping,
 }) => {
   const { language } = useLanguage();
-  const { cart, itemCount, updateQuantity, removeItem, clearCart } = useCart();
+  const { cart, itemCount, updateQuantity, updateVariant, removeItem, clearCart } = useCart();
   const insets = useSafeAreaInsets();
   const headerPaddingTop = Platform.OS === 'android'
     ? (StatusBar.currentHeight || 28) + 8
@@ -120,23 +121,40 @@ export const CartScreen: React.FC<CartScreenProps> = ({
       setError(null);
       const cartItemsPayload = (cart?.items || []).map((i) => ({
         productId: i.productId,
+        variantId: i.variantId,
         quantity: i.quantity,
       }));
 
-      await api.createOrder(selectedAddressId || undefined, paymentDetails, cartItemsPayload);
-      await clearCart();
-      setShowPaymentModal(false);
-
-      Alert.alert(
-        'Payment & Order Placed Successfully! 🙏',
-        `Payment ID: ${paymentDetails.paymentId}\nMethod: ${paymentDetails.method}\nAmount Paid: ₹${paymentDetails.amount}\nYour sacred samagri kit order is being prepared!`,
-        [{ text: 'View My Orders', onPress: onNavigateOrders }]
-      );
+      if (paymentDetails.method === 'CASH') {
+        await api.createOrder(selectedAddressId || undefined, { method: 'CASH' }, cartItemsPayload);
+        await clearCart();
+        setShowPaymentModal(false);
+        Alert.alert(
+          'Order Placed (Cash on Delivery)! 🙏',
+          `Your order has been confirmed. Pay ₹${totalAmount} upon delivery.`,
+          [{ text: 'View My Orders', onPress: onNavigateOrders }]
+        );
+      } else {
+        const order = await api.createOrder(
+          selectedAddressId || undefined,
+          { method: 'RAZORPAY', deferVerification: true },
+          cartItemsPayload,
+        );
+        const rzpData = await api.createStorePaymentOrder(order.id).catch(() => null);
+        setShowPaymentModal(false);
+        Alert.alert(
+          'Order Created — Payment Verification Pending',
+          rzpData?.razorpayOrderId
+            ? `Order #${order.orderNumber} created (Razorpay Order: ${rzpData.razorpayOrderId}). Complete Razorpay payment verification to confirm your order.`
+            : `Order #${order.orderNumber} is pending payment verification. You can complete payment from your web/Razorpay checkout.`,
+          [{ text: 'View My Orders', onPress: onNavigateOrders }]
+        );
+      }
     } catch (e: any) {
       console.warn('Order checkout error:', e);
       Alert.alert(
         'ऑर्डर नोंदणी त्रुटी',
-        e?.message || 'ऑर्डर व पेमेंट नोंदवताना अडचण आली. कृपया पुन्हा प्रयत्न करा.'
+        e?.message || 'ऑर्डर नोंदवताना अडचण आली. कृपया पुन्हा प्रयत्न करा.'
       );
     } finally {
       setCheckingOut(false);
@@ -144,10 +162,17 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   };
 
   const items = cart?.items || [];
-  const subtotal = items.reduce(
-    (sum, item) => sum + (parseFloat(String(item.product?.price || 0)) || 0) * item.quantity,
-    0
-  );
+  const subtotal =
+    cart?.subtotal ??
+    items.reduce((sum, item) => {
+      const uPrice = Number(
+        item.variant?.discountPrice ?? item.variant?.price ?? item.product?.discountPrice ?? item.product?.price ?? 0,
+      );
+      return sum + uPrice * item.quantity;
+    }, 0);
+  const gstAmount = cart?.gstAmount ?? 0;
+  const shippingFee = cart?.shippingFee ?? 0;
+  const totalAmount = cart?.totalAmount ?? subtotal + gstAmount + shippingFee;
 
   return (
     <View style={styles.safe}>
@@ -194,46 +219,83 @@ export const CartScreen: React.FC<CartScreenProps> = ({
           <View style={styles.card}>
             <Text style={styles.cardHeading}>Items in Cart ({itemCount})</Text>
 
-            {items.map((item) => (
-              <View key={item.id} style={styles.itemRow}>
-                <View style={styles.itemIconCircle}>
-                  <Ionicons name="gift-outline" size={20} color={colors.secondary} />
-                </View>
+            {items.map((item) => {
+              const unitPrice = Number(
+                item.variant?.discountPrice ?? item.variant?.price ?? item.product?.discountPrice ?? item.product?.price ?? 0,
+              );
+              const itemImg = !item.product?.awaitingImage && item.product?.images?.[0] ? item.product.images[0] : null;
+              return (
+                <View key={item.id} style={styles.itemRow}>
+                  <View style={styles.itemIconCircle}>
+                    {itemImg ? (
+                      <Image source={{ uri: itemImg }} style={{ width: 38, height: 38, borderRadius: 10 }} />
+                    ) : (
+                      <Ionicons name="gift-outline" size={20} color={colors.secondary} />
+                    )}
+                  </View>
 
-                <View style={styles.itemInfo}>
-                  <Text style={styles.itemName} numberOfLines={1}>
-                    {item.product?.name || 'Samagri Item'}
-                  </Text>
-                  <Text style={styles.itemPrice}>₹{item.product?.price || 0}</Text>
-                </View>
+                  <View style={styles.itemInfo}>
+                    <Text style={styles.itemName} numberOfLines={1}>
+                      {item.product?.name || 'Samagri Item'}
+                    </Text>
+                    {item.variant && (
+                      <Text style={{ fontSize: 11, color: '#B45309', fontWeight: '700' }}>
+                        Weight: {item.variant.name}
+                      </Text>
+                    )}
+                    <Text style={styles.itemPrice}>₹{unitPrice.toLocaleString('en-IN')}</Text>
+                    {item.product?.variants && item.product.variants.length > 1 && (
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4 }} contentContainerStyle={{ gap: 6 }}>
+                        {item.product.variants.map((v) => (
+                          <TouchableOpacity
+                            key={v.id}
+                            onPress={() => updateVariant(item.id, v.id).catch((err) => Alert.alert('Stock Limit', err?.message || 'Unable to change weight'))}
+                            style={{
+                              paddingHorizontal: 6,
+                              paddingVertical: 2,
+                              borderRadius: 6,
+                              borderWidth: 1,
+                              borderColor: item.variantId === v.id ? colors.primary : '#CBD5E1',
+                              backgroundColor: item.variantId === v.id ? '#FEF2F2' : '#FFFFFF',
+                            }}
+                          >
+                            <Text style={{ fontSize: 9, fontWeight: '700', color: item.variantId === v.id ? colors.primary : '#475569' }}>
+                              {v.name}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    )}
+                  </View>
 
-                <View style={styles.stepper}>
-                  <TouchableOpacity
-                    style={styles.stepBtn}
-                    onPress={() => {
-                      if (item.quantity > 1) {
-                        updateQuantity(item.id, item.quantity - 1);
-                      } else {
-                        removeItem(item.id);
-                      }
-                    }}
-                  >
-                    <Ionicons
-                      name={item.quantity === 1 ? 'trash-outline' : 'remove'}
-                      size={14}
-                      color={colors.primary}
-                    />
-                  </TouchableOpacity>
-                  <Text style={styles.qtyText}>{item.quantity}</Text>
-                  <TouchableOpacity
-                    style={styles.stepBtn}
-                    onPress={() => updateQuantity(item.id, item.quantity + 1)}
-                  >
-                    <Ionicons name="add" size={14} color={colors.primary} />
-                  </TouchableOpacity>
+                  <View style={styles.stepper}>
+                    <TouchableOpacity
+                      style={styles.stepBtn}
+                      onPress={() => {
+                        if (item.quantity > 1) {
+                          updateQuantity(item.id, item.quantity - 1);
+                        } else {
+                          removeItem(item.id);
+                        }
+                      }}
+                    >
+                      <Ionicons
+                        name={item.quantity === 1 ? 'trash-outline' : 'remove'}
+                        size={14}
+                        color={colors.primary}
+                      />
+                    </TouchableOpacity>
+                    <Text style={styles.qtyText}>{item.quantity}</Text>
+                    <TouchableOpacity
+                      style={styles.stepBtn}
+                      onPress={() => updateQuantity(item.id, item.quantity + 1).catch((err) => Alert.alert('Stock Limit', err?.message || 'Maximum stock reached'))}
+                    >
+                      <Ionicons name="add" size={14} color={colors.primary} />
+                    </TouchableOpacity>
+                  </View>
                 </View>
-              </View>
-            ))}
+              );
+            })}
           </View>
 
           {/* Delivery Address Section */}
@@ -324,20 +386,22 @@ export const CartScreen: React.FC<CartScreenProps> = ({
             <Text style={styles.cardHeading}>Price Details</Text>
             <View style={styles.priceRow}>
               <Text style={styles.priceLabel}>Items Subtotal</Text>
-              <Text style={styles.priceValue}>₹{subtotal}</Text>
+              <Text style={styles.priceValue}>₹{subtotal.toLocaleString('en-IN')}</Text>
             </View>
             <View style={styles.priceRow}>
-              <Text style={styles.priceLabel}>Sacred Sanctification & Packaging</Text>
-              <Text style={[styles.priceValue, { color: '#166534' }]}>FREE</Text>
+              <Text style={styles.priceLabel}>GST &amp; Taxes</Text>
+              <Text style={styles.priceValue}>₹{gstAmount.toLocaleString('en-IN')}</Text>
             </View>
             <View style={styles.priceRow}>
-              <Text style={styles.priceLabel}>Standard Doorstep Delivery</Text>
-              <Text style={[styles.priceValue, { color: '#166534' }]}>FREE</Text>
+              <Text style={styles.priceLabel}>Insured Doorstep Shipping</Text>
+              <Text style={[styles.priceValue, shippingFee === 0 ? { color: '#166534' } : undefined]}>
+                {shippingFee === 0 ? 'FREE' : `₹${shippingFee.toLocaleString('en-IN')}`}
+              </Text>
             </View>
             <View style={styles.divider} />
             <View style={styles.priceRow}>
               <Text style={styles.totalLabel}>Total Payable</Text>
-              <Text style={styles.totalAmount}>₹{subtotal}</Text>
+              <Text style={styles.totalAmount}>₹{totalAmount.toLocaleString('en-IN')}</Text>
             </View>
           </View>
         </ScrollView>
@@ -348,7 +412,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
         <View style={styles.bottomBar}>
           <View>
             <Text style={styles.totalBottomLabel}>Total Amount</Text>
-            <Text style={styles.totalBottomPrice}>₹{subtotal}</Text>
+            <Text style={styles.totalBottomPrice}>₹{totalAmount.toLocaleString('en-IN')}</Text>
           </View>
           <TouchableOpacity
             style={styles.orderBtn}
@@ -369,8 +433,8 @@ export const CartScreen: React.FC<CartScreenProps> = ({
 
       <PaymentGatewayModal
         visible={showPaymentModal}
-        totalAmount={subtotal}
-        itemTitle="Sacred Puja Samagri Kit Order"
+        totalAmount={totalAmount}
+        itemTitle="DevSutra Gemstone & Samagri Order"
         onClose={() => setShowPaymentModal(false)}
         onPaymentSuccess={handlePaymentComplete}
       />

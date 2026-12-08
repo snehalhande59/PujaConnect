@@ -773,6 +773,7 @@ export const api = {
     category?: string;
     subCategory?: string;
     planet?: string;
+    rashi?: string;
     search?: string;
     sort?: string;
   }): Promise<Product[]> {
@@ -781,10 +782,15 @@ export const api = {
     if (params?.category) query.append('category', params.category);
     if (params?.subCategory) query.append('subCategory', params.subCategory);
     if (params?.planet) query.append('planet', params.planet);
+    if (params?.rashi) query.append('rashi', params.rashi);
     if (params?.search) query.append('search', params.search);
     if (params?.sort) query.append('sort', params.sort);
     const qs = query.toString();
     return apiRequest<Product[]>(`/products${qs ? `?${qs}` : ''}`);
+  },
+
+  async getRashiGemstones(): Promise<{ disclosure: string; rashis: any[] }> {
+    return apiRequest<{ disclosure: string; rashis: any[] }>('/products/rashis');
   },
 
   async getProductDetails(idOrSlug: string): Promise<Product> {
@@ -822,6 +828,13 @@ export const api = {
     });
   },
 
+  async updateCartItemVariant(id: string, variantId: string): Promise<Cart> {
+    return apiRequest<Cart>(`/cart/items/${id}/variant`, {
+      method: 'PATCH',
+      body: JSON.stringify({ variantId }),
+    });
+  },
+
   async removeCartItem(id: string): Promise<Cart> {
     return apiRequest<Cart>(`/cart/items/${id}`, { method: 'DELETE' });
   },
@@ -830,15 +843,35 @@ export const api = {
     return apiRequest('/cart/clear', { method: 'DELETE' });
   },
 
-  // --- ORDERS ---
+  // --- ORDERS & STORE RAZORPAY PAYMENTS ---
   async createOrder(
     shippingAddressId?: string,
     paymentDetails?: any,
-    items?: Array<{ productId: string; quantity: number }>
+    items?: Array<{ productId: string; variantId?: string; quantity: number }>,
+    couponCode?: string,
   ): Promise<Order> {
     return apiRequest<Order>('/orders', {
       method: 'POST',
-      body: JSON.stringify({ shippingAddressId, paymentDetails, items }),
+      body: JSON.stringify({ shippingAddressId, paymentDetails, items, couponCode }),
+    });
+  },
+
+  async createStorePaymentOrder(orderId: string): Promise<any> {
+    return apiRequest<any>('/payments/orders/create-order', {
+      method: 'POST',
+      body: JSON.stringify({ orderId }),
+    });
+  },
+
+  async verifyStorePayment(payload: {
+    orderId: string;
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }): Promise<any> {
+    return apiRequest<any>('/payments/orders/verify', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   },
 
