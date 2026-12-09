@@ -53,6 +53,7 @@ interface FeedScreenProps {
   onOpenNotifications?: () => void;
   onSelectCity?: () => void;
   selectedCity?: string;
+  onNavigate?: (screen: string, params?: any) => void;
 }
 
 const FEED_CATEGORIES = [
@@ -72,6 +73,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   onOpenNotifications,
   onSelectCity,
   selectedCity = 'Pune',
+  onNavigate,
 }) => {
   const insets = useSafeAreaInsets();
   const headerPaddingTop =
@@ -84,6 +86,22 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
   const [refreshing, setRefreshing] = useState(false);
   const [bookmarks, setBookmarks] = useState<Record<string, boolean>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const handleOpenPost = (post: any) => {
+    if (post.category === "Today's Puja" && post.pujaId && onNavigate) {
+      onNavigate('PujaDetail', { pujaId: post.pujaId });
+      return;
+    }
+    if (post.category === 'Panchang & Muhurat' && onNavigate) {
+      onNavigate('Muhurth');
+      return;
+    }
+    if (post.category === 'Daily Horoscope' && onNavigate) {
+      onNavigate('KundaliMatching');
+      return;
+    }
+    setExpandedId((prev) => (prev === post.id ? null : post.id));
+  };
 
   const loadFeed = useCallback(async () => {
     try {
@@ -167,7 +185,12 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
             const isSaved = Boolean(bookmarks[post.id]);
             const panchangMeta = post.category === 'Panchang & Muhurat' ? (post as any).metadata?.panchang : null;
             return (
-              <View key={post.id} style={styles.postCard}>
+              <TouchableOpacity
+                key={post.id}
+                activeOpacity={0.88}
+                onPress={() => handleOpenPost(post)}
+                style={styles.postCard}
+              >
                 {post.category === 'Panchang & Muhurat' ? (
                   <View style={styles.panchangScrollOuter}>
                     <View style={styles.panchangScrollRoll} />
@@ -226,8 +249,14 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
                     {isExpanded ? post.content || post.shortDescription : post.shortDescription}
                   </Text>
                   <View style={styles.actionRow}>
-                    <TouchableOpacity onPress={() => setExpandedId(isExpanded ? null : post.id)}>
-                      <Text style={styles.readMore}>{isExpanded ? 'Show Less' : 'Read More →'}</Text>
+                    <TouchableOpacity onPress={() => handleOpenPost(post)}>
+                      <Text style={styles.readMore}>
+                        {post.category === "Today's Puja" && post.pujaId
+                          ? 'View Puja & Book →'
+                          : isExpanded
+                            ? 'Show Less'
+                            : 'Read More →'}
+                      </Text>
                     </TouchableOpacity>
                     <View style={{ flexDirection: 'row', gap: 14 }}>
                       <TouchableOpacity
@@ -247,7 +276,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
                     </View>
                   </View>
                 </View>
-              </View>
+              </TouchableOpacity>
             );
           })
         )}

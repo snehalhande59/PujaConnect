@@ -1003,4 +1003,45 @@ export const api = {
       body: JSON.stringify({ code, amount }),
     });
   },
+
+  // --- SPIRITUAL JOURNEY, ASK A PANDIT, TEMPLE DIRECTORY & FESTIVALS ---
+  async getMySpiritualJourney(status?: string) {
+    const qs = status && status !== 'All' ? `?status=${encodeURIComponent(status)}` : '';
+    return apiRequest(`/spiritual/journey${qs}`);
+  },
+
+  async startPanditChat(panditId: string, message?: string) {
+    return apiRequest('/spiritual/pandit-chat/start', {
+      method: 'POST',
+      body: JSON.stringify({ panditId, message }),
+    });
+  },
+
+  async getMyPanditChats() {
+    return apiRequest('/spiritual/pandit-chat/my');
+  },
+
+  async getPanditChatMessages(ticketId: string) {
+    return apiRequest(`/spiritual/pandit-chat/${ticketId}/messages`);
+  },
+
+  async sendPanditChatMessage(ticketId: string, message: string) {
+    return apiRequest(`/spiritual/pandit-chat/${ticketId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ message }),
+    });
+  },
+
+  async getTemples(city?: string, search?: string) {
+    const params = new URLSearchParams();
+    if (city) params.set('city', city);
+    if (search) params.set('search', search);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return apiRequest(`/spiritual/temples${qs}`);
+  },
+
+  async getFestivals(type?: string) {
+    const qs = type && type !== 'All' ? `?type=${encodeURIComponent(type)}` : '';
+    return apiRequest(`/spiritual/festivals${qs}`);
+  },
 };

@@ -23,6 +23,7 @@ import { CouponsModule } from './coupons/coupons.module';
 import { HoroscopeModule } from './horoscope/horoscope.module';
 import { WalletModule } from './wallet/wallet.module';
 import { FeedModule } from './feed/feed.module';
+import { SpiritualModule } from './spiritual/spiritual.module';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { FeedModule } from './feed/feed.module';
     HoroscopeModule,
     WalletModule,
     FeedModule,
+    SpiritualModule,
   ],
 })
 export class AppModule {}

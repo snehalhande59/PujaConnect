@@ -48,6 +48,10 @@ import { MuhurthScreen } from '../screens/customer/MuhurthScreen';
 import { PujaCatalogScreen } from '../screens/customer/PujaCatalogScreen';
 import { FeedScreen } from '../screens/customer/FeedScreen';
 import { WalletScreen } from '../screens/customer/WalletScreen';
+import { SpiritualJourneyScreen } from '../screens/customer/SpiritualJourneyScreen';
+import { AskPanditScreen } from '../screens/customer/AskPanditScreen';
+import { TempleDirectoryScreen } from '../screens/customer/TempleDirectoryScreen';
+import { FestivalCalendarScreen } from '../screens/customer/FestivalCalendarScreen';
 import { NotificationScreen } from '../screens/customer/NotificationScreen';
 import { DrawerMenuModal } from '../components/common/DrawerMenuModal';
 import { CitySelectorModal } from '../components/common/CitySelectorModal';
@@ -553,6 +557,40 @@ export const RootNavigator: React.FC = () => {
       );
     }
 
+    if ((customerDetailView as any).type === 'spiritual_journey') {
+      return (
+        <SpiritualJourneyScreen
+          onBack={() => setCustomerDetailView({ type: 'none' })}
+          onNavigate={(screen) => {
+            if (screen === 'CustomerBookings') setCustomerDetailView({ type: 'bookings' });
+            else if (screen === 'OrderHistory') setCustomerDetailView({ type: 'orders' });
+            else if (screen === 'AskPandit') setCustomerDetailView({ type: 'ask_pandit' } as any);
+          }}
+        />
+      );
+    }
+
+    if ((customerDetailView as any).type === 'ask_pandit') {
+      return (
+        <AskPanditScreen
+          onBack={() => setCustomerDetailView({ type: 'none' })}
+          onNavigate={(screen, params) => {
+            if (screen === 'PanditDetail' && params?.panditId) {
+              setCustomerDetailView({ type: 'pandit_detail', pandit: { id: params.panditId } } as any);
+            }
+          }}
+        />
+      );
+    }
+
+    if ((customerDetailView as any).type === 'temple_directory') {
+      return <TempleDirectoryScreen onBack={() => setCustomerDetailView({ type: 'none' })} />;
+    }
+
+    if ((customerDetailView as any).type === 'festival_calendar') {
+      return <FestivalCalendarScreen onBack={() => setCustomerDetailView({ type: 'none' })} />;
+    }
+
     if (customerDetailView.type === 'store') {
       return (
         <CustomerStoreScreen
@@ -648,6 +686,15 @@ export const RootNavigator: React.FC = () => {
               onOpenNotifications={() => setCustomerDetailView({ type: 'notification' })}
               onSelectCity={() => setShowCityModal(true)}
               selectedCity={selectedCity}
+              onNavigate={(screen: string, params?: any) => {
+                if (screen === 'PujaDetail' && params?.pujaId) {
+                  setCustomerDetailView({ type: 'puja_detail', puja: { id: params.pujaId } as any });
+                } else if (screen === 'Muhurth') {
+                  setCustomerTab('muhurth');
+                } else if (screen === 'KundaliMatching') {
+                  setCustomerDetailView({ type: 'kundali_matching' });
+                }
+              }}
             />
           )}
 
