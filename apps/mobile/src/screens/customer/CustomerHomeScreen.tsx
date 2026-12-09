@@ -192,10 +192,17 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
 
       const myBookings = await api.getMyBookings();
       if (myBookings && myBookings.length > 0) {
-        const active = myBookings.find(
-          (b) => b.status === 'CONFIRMED' || b.status === 'PENDING'
-        );
-        setUpcomingBooking(active || myBookings[0]);
+        const startOfToday = new Date();
+        startOfToday.setHours(0, 0, 0, 0);
+        const upcoming = myBookings.filter((b: any) => {
+          const isPendingOrConfirmed = b.status === 'CONFIRMED' || b.status === 'PENDING';
+          if (!isPendingOrConfirmed) return false;
+          const rawDate = b.pujaDate || b.bookingDate;
+          if (!rawDate) return true;
+          const d = new Date(rawDate);
+          return !isNaN(d.getTime()) && d >= startOfToday;
+        });
+        setUpcomingBooking(upcoming[0] || null);
       } else {
         setUpcomingBooking(null);
       }
