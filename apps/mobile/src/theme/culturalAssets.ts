@@ -52,6 +52,8 @@ export const APP_IMAGES = {
   templeVaranasi: require('../../assets/images/temples/temple-varanasi.jpg'),
   templeDiya: require('../../assets/images/temples/temple-diya-decor.jpg'),
   templeInterior: require('../../assets/images/temples/temple-interior.jpg'),
+  vedicPanchang: require('../../assets/images/vedic/panchanga.jpg'),
+  vedicRashis: require('../../assets/images/vedic/twelve-rashis.jpg'),
 
   // Puja Samagri
   brassThali: require('../../assets/images/puja-samagri/brass-puja-thali.jpg'),

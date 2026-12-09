@@ -26,7 +26,8 @@ function resolveFeedImageSource(post: any) {
   }
   const cat = String(post?.category || '').toLowerCase();
   const title = String(post?.title || '').toLowerCase();
-  if (cat.includes('panchang')) return APP_IMAGES.templeDiya;
+  if (cat.includes('panchang')) return APP_IMAGES.vedicPanchang;
+  if (cat.includes('horoscope')) return APP_IMAGES.vedicRashis;
   if (cat.includes('mantra')) return APP_IMAGES.devsutraMudra;
   if (cat.includes('astrology')) return resolveRashiGemstoneImage(title);
   if (title.includes('satyanarayan')) return APP_IMAGES.satyanarayan;
