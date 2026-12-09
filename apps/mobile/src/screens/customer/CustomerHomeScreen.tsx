@@ -1215,21 +1215,21 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
       <KundaliModal
         visible={showKundaliModal}
         onClose={() => setShowKundaliModal(false)}
-        onBookPuja={() => onNavigateCategory('Regular Puja')}
+        onBookPuja={(puja?: any) => (puja?.id ? onSelectPuja(puja) : onNavigateCategory('Regular Puja'))}
       />
 
       {/* Daily Horoscope Modal */}
       <DailyHoroscopeModal
         visible={showDailyHoroscopeModal}
         onClose={() => setShowDailyHoroscopeModal(false)}
-        onBookPuja={() => onNavigateCategory('Regular Puja')}
+        onBookPuja={(puja?: any) => (puja?.id ? onSelectPuja(puja) : onNavigateCategory('Regular Puja'))}
       />
 
       {/* Yearly Horoscope Modal */}
       <YearlyHoroscopeModal
         visible={showYearlyHoroscopeModal}
         onClose={() => setShowYearlyHoroscopeModal(false)}
-        onBookPuja={() => onNavigateCategory('Regular Puja')}
+        onBookPuja={(puja?: any) => (puja?.id ? onSelectPuja(puja) : onNavigateCategory('Regular Puja'))}
       />
 
       {/* Review & Rating Modal */}
