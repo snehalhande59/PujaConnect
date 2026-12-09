@@ -35,7 +35,7 @@ export const APP_IMAGES = {
   // 12 Rashi Gemstones (Navaratna Studio Images)
   gemRedCoral: require('../../assets/images/gemstones/red-coral-moonga.png'),
   gemDiamond: require('../../assets/images/gemstones/diamond-heera.png'),
-  gemEmerald: require('../../assets/images/gemstones/emerald-panna.png'),
+  gemEmerald: require('../../assets/images/gemstones/emerald-panna.jpg'),
   gemPearl: require('../../assets/images/gemstones/pearl-moti.jpg'),
   gemRuby: require('../../assets/images/gemstones/ruby-manik.jpg'),
   gemYellowSapphire: require('../../assets/images/gemstones/yellow-sapphire-pukhraj.png'),
