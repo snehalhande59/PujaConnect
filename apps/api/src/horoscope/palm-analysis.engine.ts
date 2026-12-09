@@ -129,12 +129,46 @@ export function analyzePalmImages(
 
   const combinedEdge = Math.round((leftMeta.edgeDensityScore + rightMeta.edgeDensityScore) / 2);
   const combinedEntropy = Math.round((leftMeta.entropyScore + rightMeta.entropyScore) / 2);
+  const sizeHash = (leftMeta.byteLength * 7 + rightMeta.byteLength * 13 + leftMeta.edgeDensityScore * 31 + rightMeta.edgeDensityScore * 17) >>> 0;
+  const asym = Math.abs(leftMeta.edgeDensityScore - rightMeta.edgeDensityScore);
 
-  const heartLine = combinedEdge >= 45 ? 'Deep & Curved (Strong emotional warmth)' : 'Balanced & Steady (Calm affection)';
-  const headLine = combinedEntropy >= 70 ? 'Long & Clear (Analytical & decisive)' : 'Gentle & Practical (Creative intuition)';
-  const lifeLine = leftMeta.edgeDensityScore >= 40 ? 'Well-defined arc (Sustained vitality)' : 'Moderate arc (Steady paced energy)';
-  const fateLine = rightMeta.edgeDensityScore >= 45 ? 'Visible vertical progression (Self-driven path)' : 'Subtle & adaptive (Evolving milestones)';
-  const dominantMount = combinedEdge % 2 === 0 ? 'Guru (Jupiter) & Shukra (Venus)' : 'Surya (Sun) & Budha (Mercury)';
+  const heartVariants = [
+    'Deep & Curved (Strong emotional warmth & family devotion)',
+    'Long & Balanced (Steady loyalty & calm affection)',
+    'Branched & Expressive (Compassionate & socially harmonious)',
+    'Clear & Direct (Sincere, principled & protective in love)',
+  ];
+  const headVariants = [
+    'Long & Clear (Analytical, strategic & decisive)',
+    'Gently Sloped (Creative intuition & artistic foresight)',
+    'Straight & Sharp (Practical execution & strong memory)',
+    'Dual-Balanced (Adaptable intellect & diplomatic judgment)',
+  ];
+  const lifeVariants = [
+    'Well-Defined Wide Arc (Sustained vitality & resilient stamina)',
+    'Steady Deep Arc (Balanced daily energy & grounded routine)',
+    'Fine & Continuous (Sensitive constitution; thrives on calm routine)',
+    'Strong & Anchored (High endurance & recovery strength)',
+  ];
+  const fateVariants = [
+    'Visible Vertical Progression (Self-driven career & steady rise)',
+    'Ascending from Chandra Mount (Support through travel & public connect)',
+    'Parallel & Supportive (Multiple income skills & adaptability)',
+    'Subtle & Evolving (Gradual mastery & late-blooming recognition)',
+  ];
+  const mountVariants = [
+    'Guru (Jupiter) & Shukra (Venus)',
+    'Surya (Sun) & Budha (Mercury)',
+    'Shani (Saturn) & Guru (Jupiter)',
+    'Mangal (Mars) & Surya (Sun)',
+    'Chandra (Moon) & Shukra (Venus)',
+  ];
+
+  const heartLine = heartVariants[(sizeHash + combinedEdge) % heartVariants.length];
+  const headLine = headVariants[(sizeHash >> 2 ^ combinedEntropy) % headVariants.length];
+  const lifeLine = lifeVariants[(leftMeta.byteLength + asym) % lifeVariants.length];
+  const fateLine = fateVariants[(rightMeta.byteLength + rightMeta.edgeDensityScore) % fateVariants.length];
+  const dominantMount = mountVariants[(sizeHash >> 4) % mountVariants.length];
 
   const lang = ['en', 'hi', 'mr', 'gu'].includes(language) ? language : 'en';
   const t = TITLES[lang];
@@ -143,32 +177,62 @@ export function analyzePalmImages(
     {
       key: 'life',
       title: t.life,
-      summary: `Left & Right palm analysis (${lifeLine}). Traditional palmistry associates this pattern with resilient daily energy when balanced with disciplined rest.`,
+      summary:
+        lang === 'mr'
+          ? `डावा व उजवा तळहात विश्लेषण: ${lifeLine}. हस्तसामुद्रिक शास्त्रानुसार नियमित दिनचर्या आणि प्राणायामाने तुमची जीवनशक्ती अधिक बळकट होते.`
+          : lang === 'hi'
+          ? `बाएं और दाएं हाथ का विश्लेषण: ${lifeLine}। हस्तरेखा शास्त्र के अनुसार नियमित दिनचर्या से आपकी ऊर्जा संतुलित रहती है।`
+          : `Left & Right palm analysis (${lifeLine}). Traditional palmistry associates this pattern with resilient daily energy when balanced with disciplined rest.`,
     },
     {
       key: 'love',
       title: t.love,
-      summary: `${heartLine}. Indicates sincerity in family bonds and value for mutual respect in close relationships.`,
+      summary:
+        lang === 'mr'
+          ? `हृदयरेषा: ${heartLine}. कुटुंब आणि नातेसंबंधांमध्ये प्रामाणिकपणा व परस्पर आदर दिसून येतो.`
+          : lang === 'hi'
+          ? `हृदय रेखा: ${heartLine}। परिवार और संबंधों में ईमानदारी और परस्पर सम्मान का संकेत है।`
+          : `${heartLine}. Indicates sincerity in family bonds and value for mutual respect in close relationships.`,
     },
     {
       key: 'career',
       title: t.career,
-      summary: `${headLine}. Suggests steady focus in structured responsibilities and leadership growth through consistent effort.`,
+      summary:
+        lang === 'mr'
+          ? `मस्तकरेषा: ${headLine}. जबाबदारीने काम करण्याची क्षमता आणि सातत्यपूर्ण प्रयत्नांतून प्रगती दर्शवते.`
+          : lang === 'hi'
+          ? `मस्तिष्क रेखा: ${headLine}। कार्यक्षेत्र में स्पष्ट सोच और निरंतर प्रयास से प्रगति का संकेत है।`
+          : `${headLine}. Suggests steady focus in structured responsibilities and leadership growth through consistent effort.`,
     },
     {
       key: 'wealth',
       title: t.wealth,
-      summary: `Dominant mounts (${dominantMount}) point toward gradual financial stability built through skill and prudent planning.`,
+      summary:
+        lang === 'mr'
+          ? `प्रभावी पर्वत: ${dominantMount}. तुमच्या कौशल्यातून आणि योग्य आर्थिक नियोजनातून स्थिर संपत्ती वाढीचे योग आहेत.`
+          : lang === 'hi'
+          ? `प्रमुख पर्वत: ${dominantMount}। कौशल और सुव्यवस्थित योजना से आर्थिक स्थिरता के योग हैं।`
+          : `Dominant mounts (${dominantMount}) point toward gradual financial stability built through skill and prudent planning.`,
     },
     {
       key: 'personality',
       title: t.personality,
-      summary: `Balanced crease clarity between left (innate) and right (active) palms reflects adaptability, empathy, and thoughtful decision-making.`,
+      summary:
+        lang === 'mr'
+          ? `डाव्या (जन्मजात) व उजव्या (कर्मप्रधान) हातातील रेषांचे संतुलन (अंतर गुणोत्तर ${asym}%) तुमची निर्णयक्षमता व संवेदनशीलता दर्शवते.`
+          : lang === 'hi'
+          ? `बाएं (जन्मजात) और दाएं (कर्म) हाथ की रेखाओं का संतुलन (${asym}% अंतर) आपकी अनुकूलन क्षमता को दर्शाता है।`
+          : `Crease balance between left (innate) and right (active) palms (${asym}% variance) reflects adaptability, empathy, and thoughtful decision-making.`,
     },
     {
       key: 'destiny',
       title: t.destiny,
-      summary: `${fateLine}. Traditional interpretation highlights meaningful progress during periods of self-discipline and spiritual grounding.`,
+      summary:
+        lang === 'mr'
+          ? `भाग्यरेषा: ${fateLine}. शिस्तबद्ध प्रयत्न आणि आध्यात्मिक साधनेतून महत्त्वपूर्ण यश मिळण्याचे संकेत आहेत.`
+          : lang === 'hi'
+          ? `भाग्य रेखा: ${fateLine}। अनुशासन और आध्यात्मिक साधना से महत्वपूर्ण प्रगति का संकेत है।`
+          : `${fateLine}. Traditional interpretation highlights meaningful progress during periods of self-discipline and spiritual grounding.`,
     },
   ];
 

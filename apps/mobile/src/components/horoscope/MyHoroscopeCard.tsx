@@ -77,6 +77,10 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
   const [birthDate, setBirthDate] = useState('');
   const [birthTime, setBirthTime] = useState('');
   const [birthPlace, setBirthPlace] = useState('');
+  const [birthLatitude, setBirthLatitude] = useState<number | undefined>(undefined);
+  const [birthLongitude, setBirthLongitude] = useState<number | undefined>(undefined);
+  const [placeSuggestions, setPlaceSuggestions] = useState<Array<{ label: string; lat: number; lon: number }>>([]);
+  const [searchingPlaces, setSearchingPlaces] = useState(false);
   const [gender, setGender] = useState<'Male' | 'Female' | 'Other'>('Male');
   const [showCalendarModal, setShowCalendarModal] = useState(false);
   const [showTimeModal, setShowTimeModal] = useState(false);
@@ -148,6 +152,8 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
           birthDate: birthDate.trim(),
           birthTime: birthTime.trim(),
           birthPlace: birthPlace.trim(),
+          birthLatitude,
+          birthLongitude,
           gender,
           fullName: cleanName,
         },
@@ -434,8 +440,58 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
                 placeholder={t('horoscope_place_placeholder')}
                 placeholderTextColor="#9CA3AF"
                 value={birthPlace}
-                onChangeText={setBirthPlace}
+                onChangeText={(val) => {
+                  setBirthPlace(val);
+                  setBirthLatitude(undefined);
+                  setBirthLongitude(undefined);
+                  const q = val.trim();
+                  if (q.length < 2) {
+                    setPlaceSuggestions([]);
+                    return;
+                  }
+                  setSearchingPlaces(true);
+                  fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&addressdetails=1&q=${encodeURIComponent(q)}`, {
+                    headers: { 'User-Agent': 'DevSutraApp/1.0' },
+                  })
+                    .then((r) => (r.ok ? r.json() : []))
+                    .then((rows: any[]) => {
+                      if (Array.isArray(rows)) {
+                        setPlaceSuggestions(
+                          rows.map((item) => ({
+                            label: String(item.display_name || '').split(',').slice(0, 3).join(', '),
+                            lat: Number(parseFloat(item.lat).toFixed(4)),
+                            lon: Number(parseFloat(item.lon).toFixed(4)),
+                          })),
+                        );
+                      }
+                    })
+                    .catch(() => {})
+                    .finally(() => setSearchingPlaces(false));
+                }}
               />
+              {searchingPlaces && (
+                <Text style={{ fontSize: 10, color: '#64748B', marginTop: 2 }}>Searching map...</Text>
+              )}
+              {placeSuggestions.length > 0 && (
+                <View style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, marginTop: 4, maxHeight: 140 }}>
+                  {placeSuggestions.map((sug, i) => (
+                    <TouchableOpacity
+                      key={`${sug.lat}-${sug.lon}-${i}`}
+                      onPress={() => {
+                        setBirthPlace(sug.label);
+                        setBirthLatitude(sug.lat);
+                        setBirthLongitude(sug.lon);
+                        setPlaceSuggestions([]);
+                      }}
+                      style={{ paddingHorizontal: 10, paddingVertical: 8, borderBottomWidth: i < placeSuggestions.length - 1 ? 1 : 0, borderBottomColor: '#F1F5F9' }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#0F172A' }} numberOfLines={1}>
+                        📍 {sug.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
             </View>
           </View>
 

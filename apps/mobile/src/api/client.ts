@@ -589,6 +589,8 @@ export const api = {
       birthDate: string;
       birthTime: string;
       birthPlace: string;
+      birthLatitude?: number;
+      birthLongitude?: number;
       gender?: string;
       fullName?: string;
     },
