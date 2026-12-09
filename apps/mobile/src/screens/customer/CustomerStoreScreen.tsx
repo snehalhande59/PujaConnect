@@ -389,14 +389,14 @@ export const CustomerStoreScreen: React.FC<CustomerStoreScreenProps> = ({ onBack
                             }
                           }}
                           style={{
-                            backgroundColor: primaryProd ? colors.primary : '#F1F5F9',
+                            backgroundColor: colors.primary,
                             borderRadius: 8,
                             paddingVertical: 6,
                             alignItems: 'center',
                           }}
                         >
-                          <Text style={{ fontSize: 10, fontWeight: '700', color: primaryProd ? '#FFFFFF' : '#475569' }}>
-                            {primaryProd ? 'View Gemstone' : 'Awaiting Stock'}
+                          <Text style={{ fontSize: 10, fontWeight: '700', color: '#FFFFFF' }}>
+                            View Gemstone
                           </Text>
                         </TouchableOpacity>
                       </View>

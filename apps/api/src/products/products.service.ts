@@ -92,6 +92,128 @@ export class ProductsService implements OnModuleInit {
           });
         }
       }
+
+      const defaultRashiGemstones = [
+        {
+          name: 'लाल पोवळे / मूंगा (Red Coral / Moonga)',
+          slug: 'red-coral-moonga-ratna',
+          description: 'Traditional Vedic Red Coral (Praval / Moonga) associated with Mars (Mangal) for Mesha (Aries) and Vrishchik (Scorpio) Rashis.',
+          category: 'Gemstones',
+          subCategory: 'Red Coral',
+          productType: 'GEMSTONE',
+          planetAssociation: 'Mars',
+          price: 3499,
+          discountPrice: 2999,
+          stockQuantity: 18,
+          awaitingImage: false,
+          images: ['https://puja-connect-rho.vercel.app/images/gemstones/red-coral-moonga.png'],
+          metadata: {
+            marathiName: 'पोवळे (मूंगा / प्रवाळ)',
+            originalGemstoneName: 'Red Coral (Moonga / Praval)',
+            rashiAssociations: ['Mesha', 'Vrishchik'],
+            rulingPlanet: 'Mars',
+            naturalOrSynthetic: 'Natural',
+            treatmentDisclosure: 'Untreated / Traditional Polish',
+          },
+          variants: [
+            { name: '5.25 Ratti (4.75 Carat)', sku: 'GEM-CORAL-525R', price: 2999, stockQuantity: 10 },
+            { name: '7.25 Ratti (6.50 Carat)', sku: 'GEM-CORAL-725R', price: 4299, stockQuantity: 8 },
+          ],
+        },
+        {
+          name: 'हिरा / व्हाईट नीलम (Diamond / Heera)',
+          slug: 'diamond-heera-ratna',
+          description: 'Traditional Vedic Diamond (Heera) associated with Venus (Shukra) for Vrishabh (Taurus) and Tula (Libra) Rashis.',
+          category: 'Gemstones',
+          subCategory: 'Diamond',
+          productType: 'GEMSTONE',
+          planetAssociation: 'Venus',
+          price: 12999,
+          discountPrice: 11499,
+          stockQuantity: 12,
+          awaitingImage: false,
+          images: ['https://puja-connect-rho.vercel.app/images/gemstones/diamond-heera.png'],
+          metadata: {
+            marathiName: 'हिरा (डायमंड)',
+            originalGemstoneName: 'Diamond (Heera)',
+            rashiAssociations: ['Vrishabh', 'Tula'],
+            rulingPlanet: 'Venus',
+            naturalOrSynthetic: 'Natural',
+            treatmentDisclosure: 'Untreated',
+          },
+          variants: [
+            { name: '0.50 Carat', sku: 'GEM-HEERA-050C', price: 11499, stockQuantity: 7 },
+            { name: '1.00 Carat', sku: 'GEM-HEERA-100C', price: 21999, stockQuantity: 5 },
+          ],
+        },
+        {
+          name: 'दक्षिण समुद्री मोती (Natural Pearl / Moti)',
+          slug: 'pearl-moti-ratna',
+          description: 'Traditional Vedic Natural Pearl (Moti) associated with Moon (Chandra) for Karka (Cancer) Rashi.',
+          category: 'Gemstones',
+          subCategory: 'Pearl',
+          productType: 'GEMSTONE',
+          planetAssociation: 'Moon',
+          price: 2799,
+          discountPrice: 2299,
+          stockQuantity: 22,
+          awaitingImage: false,
+          images: ['https://puja-connect-rho.vercel.app/images/gemstones/pearl-moti.jpg'],
+          metadata: {
+            marathiName: 'मोती (पर्ल)',
+            originalGemstoneName: 'Pearl (Moti)',
+            rashiAssociations: ['Karka'],
+            rulingPlanet: 'Moon',
+            naturalOrSynthetic: 'Natural',
+            treatmentDisclosure: 'Untreated',
+          },
+          variants: [
+            { name: '5.25 Ratti (4.75 Carat)', sku: 'GEM-MOTI-525R', price: 2299, stockQuantity: 12 },
+            { name: '7.25 Ratti (6.50 Carat)', sku: 'GEM-MOTI-725R', price: 3299, stockQuantity: 10 },
+          ],
+        },
+        {
+          name: 'माणिक (Natural Ruby / Manik)',
+          slug: 'ruby-manik-ratna',
+          description: 'Traditional Vedic Ruby (Manik) associated with Sun (Surya) for Simha (Leo) Rashi.',
+          category: 'Gemstones',
+          subCategory: 'Ruby',
+          productType: 'GEMSTONE',
+          planetAssociation: 'Sun',
+          price: 6999,
+          discountPrice: 5999,
+          stockQuantity: 14,
+          awaitingImage: false,
+          images: ['https://puja-connect-rho.vercel.app/images/gemstones/ruby-manik.jpg'],
+          metadata: {
+            marathiName: 'माणिक (रूबी)',
+            originalGemstoneName: 'Ruby (Manik)',
+            rashiAssociations: ['Simha'],
+            rulingPlanet: 'Sun',
+            naturalOrSynthetic: 'Natural',
+            treatmentDisclosure: 'Untreated',
+          },
+          variants: [
+            { name: '4.25 Ratti (3.85 Carat)', sku: 'GEM-MANIK-425R', price: 5999, stockQuantity: 8 },
+            { name: '6.25 Ratti (5.65 Carat)', sku: 'GEM-MANIK-625R', price: 8499, stockQuantity: 6 },
+          ],
+        },
+      ];
+
+      for (const gem of defaultRashiGemstones) {
+        const existingGem = await this.prisma.product.findUnique({ where: { slug: gem.slug } });
+        if (!existingGem) {
+          const { variants, ...prodData } = gem;
+          await this.prisma.product.create({
+            data: {
+              ...prodData,
+              variants: {
+                create: variants,
+              },
+            },
+          });
+        }
+      }
     } catch (e: any) {
       this.logger.warn(`Could not seed default products: ${e?.message}`);
     }

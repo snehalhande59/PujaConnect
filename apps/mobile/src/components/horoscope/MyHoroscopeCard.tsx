@@ -67,6 +67,7 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<any>(null);
   const [editingBirth, setEditingBirth] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState<'today' | 'transits' | 'chart'>('today');
   const [chartStyle, setChartStyle] = useState<'north' | 'south'>('north');
   const [selectedRashi, setSelectedRashi] = useState<string | null>(null);
@@ -224,7 +225,10 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
           {data?.profileComplete && (
             <TouchableOpacity
               style={styles.editBtn}
-              onPress={() => setEditingBirth(!editingBirth)}
+              onPress={() => {
+                setEditingBirth(!editingBirth);
+                setExpanded(true);
+              }}
               activeOpacity={0.8}
             >
               <Ionicons name="create-outline" size={13} color="#FFF8EC" />
@@ -281,11 +285,101 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
         <View style={styles.errorBox}>
           <Ionicons name="alert-circle" size={16} color={colors.error} />
           <Text style={styles.errorText}>{error}</Text>
+          <TouchableOpacity
+            onPress={() => setExpanded(false)}
+            activeOpacity={0.85}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: '#F8FAFC',
+              borderWidth: 1,
+              borderColor: '#E2E8F0',
+              borderRadius: 10,
+              paddingVertical: 8,
+              marginTop: 12,
+              gap: 6,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569' }}>
+              {language === 'mr' ? 'कमी दाखवा' : language === 'hi' ? 'कम दिखाएं' : language === 'gu' ? 'ઓછું બતાવો' : 'Show Less'}
+            </Text>
+            <Ionicons name="chevron-up" size={15} color="#475569" />
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Compact Preview + Expand Toggle */}
+      {!expanded && (
+        <View style={{ paddingHorizontal: 14, paddingVertical: 10 }}>
+          {data?.profileComplete && horoscope ? (
+            <>
+              <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A', marginBottom: 4 }} numberOfLines={2}>
+                {horoscope.headline}
+              </Text>
+              {(data as any)?.panchang && (
+                <Text style={{ fontSize: 11, color: '#64748B', marginBottom: 8 }} numberOfLines={1}>
+                  🪔 {(data as any).panchang.vara} • {(data as any).panchang.tithi} • {(data as any).panchang.nakshatra}
+                </Text>
+              )}
+            </>
+          ) : (
+            <Text style={{ fontSize: 12, color: '#475569', marginBottom: 8 }}>
+              {t('horoscope_incomplete_sub')}
+            </Text>
+          )}
+          <TouchableOpacity
+            onPress={() => setExpanded(true)}
+            activeOpacity={0.85}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: '#FEF3C7',
+              borderWidth: 1,
+              borderColor: '#FDE68A',
+              borderRadius: 10,
+              paddingVertical: 8,
+              gap: 6,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: '800', color: '#92400E' }}>
+              {language === 'mr'
+                ? 'संपूर्ण कुंडली व राशिभविष्य पहा'
+                : language === 'hi'
+                ? 'पूरा राशिफल और कुंडली देखें'
+                : language === 'gu'
+                ? 'સંપૂર્ણ કુંડળી અને રાશિફળ જુઓ'
+                : 'View Full Horoscope & Kundali'}
+            </Text>
+            <Ionicons name="chevron-down" size={15} color="#92400E" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setExpanded(false)}
+            activeOpacity={0.85}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: '#F8FAFC',
+              borderWidth: 1,
+              borderColor: '#E2E8F0',
+              borderRadius: 10,
+              paddingVertical: 8,
+              marginTop: 12,
+              gap: 6,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569' }}>
+              {language === 'mr' ? 'कमी दाखवा' : language === 'hi' ? 'कम दिखाएं' : language === 'gu' ? 'ઓછું બતાવો' : 'Show Less'}
+            </Text>
+            <Ionicons name="chevron-up" size={15} color="#475569" />
+          </TouchableOpacity>
         </View>
       )}
 
       {/* Birth Details Form (when incomplete or editing) */}
-      {showForm && (
+      {expanded && showForm && (
         <View style={styles.formSection}>
           <Text style={styles.formTitle}>
             {data?.profileComplete ? t('horoscope_form_title_edit') : t('horoscope_form_title_new')}
@@ -383,11 +477,32 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
               </>
             )}
           </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setExpanded(false)}
+            activeOpacity={0.85}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: '#F8FAFC',
+              borderWidth: 1,
+              borderColor: '#E2E8F0',
+              borderRadius: 10,
+              paddingVertical: 8,
+              marginTop: 12,
+              gap: 6,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569' }}>
+              {language === 'mr' ? 'कमी दाखवा' : language === 'hi' ? 'कम दिखाएं' : language === 'gu' ? 'ઓછું બતાવો' : 'Show Less'}
+            </Text>
+            <Ionicons name="chevron-up" size={15} color="#475569" />
+          </TouchableOpacity>
         </View>
       )}
 
       {/* Personalized Daily Horoscope & Chart Body */}
-      {data?.profileComplete && horoscope && kundali && (
+      {expanded && data?.profileComplete && horoscope && kundali && (
         <View style={styles.bodySection}>
           {/* Tabs */}
           <View style={styles.tabRow}>
@@ -1045,6 +1160,27 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
           )}
 
           <Text style={styles.disclaimerText}>{horoscope.guidanceNote}</Text>
+          <TouchableOpacity
+            onPress={() => setExpanded(false)}
+            activeOpacity={0.85}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: '#F8FAFC',
+              borderWidth: 1,
+              borderColor: '#E2E8F0',
+              borderRadius: 10,
+              paddingVertical: 8,
+              marginTop: 12,
+              gap: 6,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569' }}>
+              {language === 'mr' ? 'कमी दाखवा' : language === 'hi' ? 'कम दिखाएं' : language === 'gu' ? 'ઓછું બતાવો' : 'Show Less'}
+            </Text>
+            <Ionicons name="chevron-up" size={15} color="#475569" />
+          </TouchableOpacity>
         </View>
       )}
 
