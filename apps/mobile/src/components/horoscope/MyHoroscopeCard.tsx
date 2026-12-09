@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   ScrollView,
   Image,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
@@ -15,6 +16,7 @@ import { api } from '../../api/client';
 import { Puja } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useCart } from '../../context/CartContext';
 import {
   BirthDateCalendarModal,
   BirthTimePickerModal,
@@ -24,6 +26,8 @@ interface MyHoroscopeCardProps {
   onSelectRecommendedPuja: (puja: Puja, recommendationLogId?: string) => void;
   onNavigateStore?: () => void;
   onNavigateExplore?: () => void;
+  onNavigateCart?: () => void;
+  onHoroscopeLoaded?: (data: any) => void;
   refreshSignal?: number;
 }
 
@@ -50,10 +54,13 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
   onSelectRecommendedPuja,
   onNavigateStore,
   onNavigateExplore,
+  onNavigateCart,
+  onHoroscopeLoaded,
   refreshSignal = 0,
 }) => {
   const { user, refreshProfile } = useAuth();
   const { t, language } = useLanguage();
+  const { addToCart } = useCart();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,8 +83,9 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
     try {
       setLoading(true);
       setError(null);
-      const res = await api.getMyHoroscope();
+      const res = await api.getMyHoroscope(language);
       setData(res);
+      onHoroscopeLoaded?.(res);
       const apiFullName = (res?.customer?.fullName || '').trim();
       const authFullName = user?.firstName
         ? `${user.firstName} ${user.lastName || ''}`.trim()
@@ -105,7 +113,7 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [user?.firstName, user?.lastName]);
+  }, [user?.firstName, user?.lastName, language]);
 
   useEffect(() => {
     loadHoroscope();
@@ -913,6 +921,63 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
             </ScrollView>
           )}
 
+          {(data as any)?.kundaliGemstoneAdvice && (
+            <View
+              style={{
+                marginTop: 14,
+                backgroundColor: '#FFFBEB',
+                borderWidth: 1,
+                borderColor: '#FDE68A',
+                borderRadius: 14,
+                padding: 12,
+              }}
+            >
+              <Text style={{ fontSize: 13, fontWeight: '800', color: '#78350F' }}>
+                💎 {language === 'mr' ? 'तुमच्या कुंडलीनुसार सुचवलेले रत्न' : language === 'hi' ? 'आपकी कुंडली के अनुसार रत्न सुझाव' : 'Your Kundali-Suggested Gemstone'}:{' '}
+                {language === 'mr'
+                  ? (data as any).kundaliGemstoneAdvice.suggestedGemstoneMr
+                  : (data as any).kundaliGemstoneAdvice.suggestedGemstoneEn}
+              </Text>
+              <Text style={{ fontSize: 11, color: '#92400E', marginTop: 4, lineHeight: 16 }}>
+                {(data as any).kundaliGemstoneAdvice.reason}
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                {(data as any).kundaliGemstoneAdvice.matchedProduct ? (
+                  <TouchableOpacity
+                    style={[styles.recCtaBtn, { flex: 1, backgroundColor: '#B45309' }]}
+                    onPress={async () => {
+                      const prod = (data as any).kundaliGemstoneAdvice.matchedProduct;
+                      try {
+                        await addToCart(prod.id, 1, prod.variants?.[0]?.id);
+                        if (onNavigateCart) {
+                          onNavigateCart();
+                        } else {
+                          Alert.alert('Added to Cart', `${prod.name} added to your cart.`);
+                        }
+                      } catch (err: any) {
+                        Alert.alert('Cart Error', err?.message || 'Could not add gemstone to cart.');
+                      }
+                    }}
+                  >
+                    <Text style={styles.recCtaText}>
+                      {t('home_buy_gemstone')} • ₹{Number((data as any).kundaliGemstoneAdvice.matchedProduct.discountPrice || (data as any).kundaliGemstoneAdvice.matchedProduct.price).toLocaleString('en-IN')}
+                    </Text>
+                    <Ionicons name="cart-outline" size={14} color="#FFFFFF" />
+                  </TouchableOpacity>
+                ) : null}
+                {onNavigateStore && (
+                  <TouchableOpacity
+                    style={[styles.recCtaBtn, { flex: 1, backgroundColor: colors.primary }]}
+                    onPress={onNavigateStore}
+                  >
+                    <Text style={styles.recCtaText}>All 12 Rashi Gems</Text>
+                    <Ionicons name="diamond-outline" size={14} color="#FFFFFF" />
+                  </TouchableOpacity>
+                )}
+              </View>
+            </View>
+          )}
+
           {Array.isArray((data as any)?.recommendedProducts) && (data as any).recommendedProducts.length > 0 && (
             <View style={{ marginTop: 14 }}>
               <Text style={{ fontSize: 15, fontWeight: '700', color: '#1E293B', marginBottom: 8 }}>
@@ -943,14 +1008,19 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
                         style={[styles.recCtaBtn, { marginTop: 8 }]}
                         onPress={async () => {
                           try {
-                            await api.addToCart(prod.id, 1);
+                            await addToCart(prod.id, 1, prod.variants?.[0]?.id);
                             setError(null);
+                            if (onNavigateCart) {
+                              onNavigateCart();
+                            } else {
+                              Alert.alert('Added to Cart', `${prod.name} added to cart.`);
+                            }
                           } catch (err: any) {
                             setError(err?.message || 'Could not add to cart');
                           }
                         }}
                       >
-                        <Text style={styles.recCtaText}>Add to Cart</Text>
+                        <Text style={styles.recCtaText}>Buy / Add to Cart</Text>
                         <Ionicons name="cart-outline" size={15} color="#FFFFFF" />
                       </TouchableOpacity>
                     </View>

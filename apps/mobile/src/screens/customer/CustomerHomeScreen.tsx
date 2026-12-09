@@ -61,6 +61,25 @@ interface CustomerHomeScreenProps {
   selectedCity?: string;
 }
 
+function resolvePujaImageSource(puja: any) {
+  if (puja?.imageUrl && /^https?:\/\//i.test(String(puja.imageUrl))) {
+    return { uri: puja.imageUrl };
+  }
+  const key = `${puja?.slug || ''} ${puja?.title || ''} ${puja?.name || ''}`.toLowerCase();
+  if (key.includes('akshaya')) return APP_IMAGES.akshayaTritiya;
+  if (key.includes('ambabai') || key.includes('renuka') || key.includes('durga') || key.includes('navratri') || key.includes('ashtami') || key.includes('navami') || key.includes('devi')) return APP_IMAGES.ambabaiPuja;
+  if (key.includes('lakshmi') || key.includes('diwali') || key.includes('dhanteras') || key.includes('kojagiri')) return APP_IMAGES.lakshmiPuja;
+  if (key.includes('vastu') || key.includes('vaastu')) return APP_IMAGES.vaastuShanti;
+  if (key.includes('griha') || key.includes('bhoomi')) return APP_IMAGES.grihaPravesh;
+  if (key.includes('ganpati') || key.includes('ganesh')) return APP_IMAGES.ganpatiHawan;
+  if (key.includes('rudra') || key.includes('mahadev') || key.includes('shiv')) return APP_IMAGES.rudrabhishek;
+  if (key.includes('mrityunjaya')) return APP_IMAGES.mahamrityunjaya;
+  if (key.includes('navgraha') || key.includes('shani') || key.includes('kalsarpa') || key.includes('grahan') || key.includes('pitru')) return APP_IMAGES.navgrahShanti;
+  if (key.includes('vivah') || key.includes('marriage') || key.includes('tulsi') || key.includes('mangala')) return APP_IMAGES.marriagePuja;
+  if (key.includes('dhanvantari')) return APP_IMAGES.dhanvantariHawan;
+  return APP_IMAGES.satyanarayan;
+}
+
 export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
   onNavigatePujaDetail,
   onNavigateRecommendedPuja,
@@ -80,8 +99,9 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
   selectedCity = 'Pune',
 }) => {
   const { user } = useAuth();
-  const { itemCount } = useCart();
+  const { itemCount, addToCart } = useCart();
   const { t, language } = useLanguage();
+  const [horoscopeSummary, setHoroscopeSummary] = useState<any>(null);
   const insets = useSafeAreaInsets();
   const headerPaddingTop = Platform.OS === 'android'
     ? (StatusBar.currentHeight || 28) + 8
@@ -328,6 +348,10 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
         {/* MAIN VISUAL FOCUS: PERSONALIZED MY HOROSCOPE & POOJA REMEDY */}
         {/* ============================================================= */}
         <MyHoroscopeCard
+          onNavigateStore={onNavigateStore}
+          onNavigateExplore={onNavigateExplore}
+          onNavigateCart={onNavigateCart}
+          onHoroscopeLoaded={setHoroscopeSummary}
           onSelectRecommendedPuja={(p, recId) => {
             if (onNavigateRecommendedPuja) {
               onNavigateRecommendedPuja(p, recId);
@@ -340,31 +364,31 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
         {/* 4 Primary Customer Categories */}
         <View style={{ paddingHorizontal: 16, marginTop: 14, marginBottom: 6 }}>
           <Text style={{ fontSize: 16, fontWeight: '800', color: colors.textPrimary, marginBottom: 10 }}>
-            DevSutra Primary Categories
+            {t('home_primary_title')}
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 }}>
             {[
               {
-                title: '1. My Horoscope',
-                sub: 'Daily Rashifal & Remedies',
+                title: t('home_cat_horoscope'),
+                sub: t('home_cat_horoscope_sub'),
                 icon: 'sparkles' as const,
                 onPress: () => setShowDailyHoroscopeModal(true),
               },
               {
-                title: '2. Kundali Matching',
-                sub: '36-Guna Ashtakoot Milan',
+                title: t('home_cat_matching'),
+                sub: t('home_cat_matching_sub'),
                 icon: 'heart-circle' as const,
                 onPress: () => onNavigateKundaliMatching?.(),
               },
               {
-                title: '3. Palm Reading',
-                sub: 'Both Hands Life Insights',
+                title: t('home_cat_palm'),
+                sub: t('home_cat_palm_sub'),
                 icon: 'hand-left' as const,
                 onPress: () => onNavigatePalmReading?.(),
               },
               {
-                title: '4. Book Pandit',
-                sub: 'Verified Vedic Purohits',
+                title: t('home_cat_pandit'),
+                sub: t('home_cat_pandit_sub'),
                 icon: 'flame' as const,
                 onPress: () => (onNavigateFindPandits ? onNavigateFindPandits() : onNavigateExplore()),
               },
@@ -383,11 +407,78 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                 }}
               >
                 <Ionicons name={cat.icon} size={22} color={colors.primary} style={{ marginBottom: 6 }} />
-                <Text style={{ fontSize: 14, fontWeight: '800', color: colors.textPrimary }}>{cat.title}</Text>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: colors.textPrimary }}>{cat.title}</Text>
                 <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 2 }}>{cat.sub}</Text>
               </TouchableOpacity>
             ))}
           </View>
+
+          {(() => {
+            const gemAdvice = horoscopeSummary?.kundaliGemstoneAdvice;
+            const matchedProd = gemAdvice?.matchedProduct;
+            const gemTitle = gemAdvice
+              ? (language === 'mr' ? gemAdvice.suggestedGemstoneMr : gemAdvice.suggestedGemstoneEn)
+              : t('home_gemstone_card_title');
+            const gemSub = gemAdvice
+              ? `${gemAdvice.symbol || '💎'} ${gemAdvice.moonSign} • ${gemAdvice.rulingPlanet}`
+              : t('home_gemstone_card_sub');
+
+            return (
+              <View
+                style={{
+                  marginTop: 10,
+                  backgroundColor: '#FFFBEB',
+                  borderRadius: 14,
+                  padding: 14,
+                  borderWidth: 1,
+                  borderColor: '#FDE68A',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                }}
+              >
+                <TouchableOpacity onPress={onNavigateStore} style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }} activeOpacity={0.85}>
+                  <Ionicons name="diamond" size={24} color="#B45309" style={{ marginRight: 10 }} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#78350F' }} numberOfLines={1}>
+                      {gemAdvice ? `💎 ${gemTitle}` : t('home_gemstone_card_title')}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#92400E', marginTop: 2 }} numberOfLines={2}>
+                      {gemSub}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={async () => {
+                    if (matchedProd) {
+                      try {
+                        await addToCart(matchedProd.id, 1, matchedProd.variants?.[0]?.id);
+                        onNavigateCart();
+                      } catch {
+                        onNavigateStore();
+                      }
+                    } else {
+                      onNavigateStore();
+                    }
+                  }}
+                  activeOpacity={0.85}
+                  style={{
+                    backgroundColor: '#B45309',
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: 10,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#FFFFFF' }}>
+                    {matchedProd
+                      ? `₹${Number(matchedProd.discountPrice || matchedProd.price).toLocaleString('en-IN')} • ${t('home_buy_gemstone')}`
+                      : t('home_buy_gemstone')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            );
+          })()}
         </View>
 
         {/* Authentic Indian Vedic Ritual Hero Banner */}
@@ -858,9 +949,9 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
 
         {/* This Month's Trending Pujas - Dynamic from PostgreSQL */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionHeaderTitle}>This Month’s Trending Pujas</Text>
+          <Text style={styles.sectionHeaderTitle}>{t('home_trending_title')}</Text>
           <TouchableOpacity onPress={onNavigateExplore}>
-            <Text style={styles.viewAllText}>View All</Text>
+            <Text style={styles.viewAllText}>{t('home_view_all')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -894,7 +985,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                 >
                   <View style={styles.trendingImageContainer}>
                     <Image
-                      source={puja.imageUrl ? { uri: puja.imageUrl } : APP_IMAGES.satyanarayan}
+                      source={resolvePujaImageSource(puja)}
                       style={styles.trendingImage}
                       resizeMode="cover"
                     />
@@ -908,7 +999,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                       {puja.category?.name || 'Vedic Pooja'}
                     </Text>
                     <Text style={styles.trendingTitle} numberOfLines={1}>
-                      {puja.title || puja.name}
+                      {(language === 'mr' || language === 'hi') && puja.titleMr ? puja.titleMr : (puja.title || puja.name)}
                     </Text>
                     <View style={styles.trendingPriceRow}>
                       <Text style={styles.trendingCurrentPrice}>

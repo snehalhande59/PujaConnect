@@ -5,6 +5,7 @@ import {
   Post,
   Body,
   Param,
+  Query,
   UseGuards,
   ParseUUIDPipe,
 } from '@nestjs/common';
@@ -27,10 +28,18 @@ export class HoroscopeController {
 
   @Get('me')
   @ApiOperation({
-    summary: 'Get authenticated customer personalized My Horoscope, Kundali summary, and chart-backed pooja recommendations',
+    summary: 'Get authenticated customer personalized My Horoscope, Kundali summary, and chart-backed pooja + gemstone recommendations',
   })
-  async getMyHoroscope(@CurrentUser() user: any) {
-    return this.horoscopeService.getMyHoroscope(user.id);
+  async getMyHoroscope(@CurrentUser() user: any, @Query('lang') lang?: string) {
+    return this.horoscopeService.getMyHoroscope(user.id, lang);
+  }
+
+  @Post('translate')
+  @ApiOperation({ summary: 'Translate horoscope or UI strings into target language (mr, hi, gu, en) via Gemini AI' })
+  async translateStrings(
+    @Body() body: { texts: string[]; targetLang: string },
+  ) {
+    return this.horoscopeService.translateDynamicTexts(body?.texts || [], body?.targetLang || 'en');
   }
 
   @Put('birth-details')

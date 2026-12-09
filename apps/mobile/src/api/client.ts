@@ -572,8 +572,16 @@ export const api = {
   },
 
   // --- PERSONALIZED MY HOROSCOPE & KUNDALI ---
-  async getMyHoroscope() {
-    return apiRequest<any>('/horoscope/me');
+  async getMyHoroscope(lang?: string) {
+    const qs = lang ? `?lang=${encodeURIComponent(lang)}` : '';
+    return apiRequest<any>(`/horoscope/me${qs}`);
+  },
+
+  async translateTexts(texts: string[], targetLang: string): Promise<{ lang: string; translations: string[] }> {
+    return apiRequest<{ lang: string; translations: string[] }>('/horoscope/translate', {
+      method: 'POST',
+      body: JSON.stringify({ texts, targetLang }),
+    });
   },
 
   async saveBirthDetails(params: {

@@ -26,6 +26,8 @@ export const APP_IMAGES = {
   navgrahShanti: require('../../assets/images/pujas/navgrah-shanti.jpg'),
   marriagePuja: require('../../assets/images/pujas/marriage-puja.jpg'),
   shivaParivar: require('../../assets/images/pujas/shiva-parivar.jpg'),
+  akshayaTritiya: require('../../assets/images/pujas/akshaya-tritiya.jpg'),
+  ambabaiPuja: require('../../assets/images/pujas/ambabai-puja.jpg'),
 
   // Pandits
   panditRameshwar: require('../../assets/images/pandits/pandit-rameshwar.jpg'),

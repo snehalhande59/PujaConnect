@@ -19,6 +19,12 @@ import {
 } from './vedic-astrology.engine';
 import { calculateAshtakootMilan } from './ashtakoot.engine';
 import { analyzePalmImages } from './palm-analysis.engine';
+import { TWELVE_RASHI_GEMSTONES, RASHI_GEMSTONE_DISCLOSURE } from '../products/rashi-gemstone-mapping';
+import {
+  normalizeLang,
+  translateTextsWithGemini,
+  getLocalizedGemstoneAdviceText,
+} from './horoscope-localization';
 
 export interface SaveBirthDetailsInput {
   birthDate: string; // YYYY-MM-DD
@@ -356,10 +362,17 @@ export class HoroscopeService {
     return { matched: true, factors, explanation };
   }
 
+  async translateDynamicTexts(texts: string[], targetLang: string) {
+    const lang = normalizeLang(targetLang);
+    const translated = await translateTextsWithGemini(texts, lang);
+    return { lang, translations: translated };
+  }
+
   /**
    * Get authenticated customer's personalized horoscope, Kundali summary, and recommended pujas
    */
-  async getMyHoroscope(userId: string) {
+  async getMyHoroscope(userId: string, langInput?: string) {
+    const lang = normalizeLang(langInput);
     const profile = await this.ensureCustomerProfile(userId);
     const kundali = profile.kundali;
 
@@ -560,15 +573,53 @@ export class HoroscopeService {
         timezoneOffsetHours: coords.timezoneOffsetHours,
       }),
       dasha: (() => {
-        const moonPl = (chart.planets || []).find((p: any) => p.planet === 'MOON');
+        const moonPl = (chart.planets || []).find((p: any) => p.planet === 'CHANDRA' || p.planet === 'MOON');
         return calculateVimshottariDasha({
           moonLongitude: moonPl ? moonPl.longitude : 0,
           birthDateIso: birthDateStr,
         });
       })(),
-      horoscope,
+      horoscope: await (async () => {
+        if (lang === 'en') return horoscope;
+        const [
+          headline,
+          generalOverview,
+          careerAnalysis,
+          financeAnalysis,
+          relationshipsAnalysis,
+          healthAnalysis,
+          guidanceNote,
+          chandraSummary,
+        ] = await translateTextsWithGemini(
+          [
+            horoscope.headline,
+            horoscope.generalOverview,
+            horoscope.careerAnalysis,
+            horoscope.financeAnalysis,
+            horoscope.relationshipsAnalysis,
+            horoscope.healthAnalysis,
+            horoscope.guidanceNote,
+            horoscope.chandraBala.summary,
+          ],
+          lang,
+        );
+        return {
+          ...horoscope,
+          headline,
+          generalOverview,
+          careerAnalysis,
+          financeAnalysis,
+          relationshipsAnalysis,
+          healthAnalysis,
+          guidanceNote,
+          chandraBala: {
+            ...horoscope.chandraBala,
+            summary: chandraSummary,
+          },
+        };
+      })(),
       horoscopePeriods: (() => {
-        const moonPl = (chart.planets || []).find((p: any) => p.planet === 'MOON');
+        const moonPl = (chart.planets || []).find((p: any) => p.planet === 'CHANDRA' || p.planet === 'MOON');
         const dasha = calculateVimshottariDasha({
           moonLongitude: moonPl ? moonPl.longitude : 0,
           birthDateIso: birthDateStr,
@@ -576,31 +627,40 @@ export class HoroscopeService {
         return generateHoroscopePeriods({ kundali: chart, dasha });
       })(),
       recommendations,
-      recommendedProducts: await (async () => {
+      ...(await (async () => {
+        const rashiMapping =
+          TWELVE_RASHI_GEMSTONES[chart.moonSignIndex] ||
+          TWELVE_RASHI_GEMSTONES[0];
+
         const planets = Array.from(
           new Set(
-            recommendations
-              .map((r: any) => String(r.planet || '').trim())
-              .filter(Boolean),
+            [
+              rashiMapping.rulingPlanet,
+              ...recommendations.map((r: any) => String(r.planet || '').trim()),
+            ].filter(Boolean),
           ),
         );
-        if (planets.length === 0) return [];
-        const products = await this.prisma.product.findMany({
-          where: {
-            isActive: true,
-            isDeleted: false,
-            awaitingImage: false,
-            productType: { in: ['GEMSTONE', 'RUDRAKSHA', 'PUJA_KIT'] },
-            OR: planets.map((planet) => ({
-              planetAssociation: { contains: planet, mode: 'insensitive' as const },
-            })),
-          },
-          include: {
-            variants: { where: { isActive: true }, orderBy: { price: 'asc' } },
-          },
-          take: 6,
-        });
-        return products.map((prod) => {
+
+        const products =
+          planets.length > 0
+            ? await this.prisma.product.findMany({
+                where: {
+                  isActive: true,
+                  isDeleted: false,
+                  awaitingImage: false,
+                  productType: { in: ['GEMSTONE', 'RUDRAKSHA', 'PUJA_KIT'] },
+                  OR: planets.map((planet) => ({
+                    planetAssociation: { contains: planet, mode: 'insensitive' as const },
+                  })),
+                },
+                include: {
+                  variants: { where: { isActive: true }, orderBy: { price: 'asc' } },
+                },
+                take: 8,
+              })
+            : [];
+
+        const recommendedProducts = products.map((prod) => {
           const matchedRec = recommendations.find((r: any) =>
             String(prod.planetAssociation || '')
               .toLowerCase()
@@ -608,12 +668,57 @@ export class HoroscopeService {
           );
           return {
             product: prod,
-            planet: matchedRec?.planet || prod.planetAssociation,
-            reason: matchedRec?.reason || matchedRec?.astrologicalExplanation || 'Based on your Kundali planetary placements.',
-            kundaliFactors: matchedRec?.kundaliFactors || [],
+            planet: matchedRec?.planet || prod.planetAssociation || rashiMapping.rulingPlanet,
+            reason:
+              matchedRec?.reason ||
+              matchedRec?.astrologicalExplanation ||
+              getLocalizedGemstoneAdviceText({
+                lang,
+                moonSign: chart.moonSign,
+                ascendant: chart.ascendant,
+                rulingPlanet: rashiMapping.rulingPlanet,
+                gemstoneEn: rashiMapping.gemstoneEn,
+                gemstoneMr: rashiMapping.gemstoneMr,
+              }),
+            kundaliFactors: matchedRec?.kundaliFactors || [
+              `Moon Sign: ${chart.moonSign}`,
+              `Lagna: ${chart.ascendant}`,
+            ],
           };
         });
-      })(),
+
+        const primaryGemProduct =
+          products.find(
+            (p) =>
+              String(p.productType || '').toUpperCase() === 'GEMSTONE' &&
+              (String(p.planetAssociation || '').toLowerCase().includes(rashiMapping.rulingPlanet.toLowerCase()) ||
+                rashiMapping.gemstoneKeywords.some((kw) => p.name.toLowerCase().includes(kw.toLowerCase()))),
+          ) ||
+          products.find((p) => String(p.productType || '').toUpperCase() === 'GEMSTONE') ||
+          null;
+
+        const kundaliGemstoneAdvice = {
+          rashiKey: rashiMapping.key,
+          symbol: rashiMapping.symbol,
+          moonSign: chart.moonSign,
+          ascendant: chart.ascendant,
+          rulingPlanet: rashiMapping.rulingPlanet,
+          suggestedGemstoneEn: rashiMapping.gemstoneEn,
+          suggestedGemstoneMr: rashiMapping.gemstoneMr,
+          reason: getLocalizedGemstoneAdviceText({
+            lang,
+            moonSign: chart.moonSign,
+            ascendant: chart.ascendant,
+            rulingPlanet: rashiMapping.rulingPlanet,
+            gemstoneEn: rashiMapping.gemstoneEn,
+            gemstoneMr: rashiMapping.gemstoneMr,
+          }),
+          matchedProduct: primaryGemProduct,
+          disclosure: RASHI_GEMSTONE_DISCLOSURE,
+        };
+
+        return { recommendedProducts, kundaliGemstoneAdvice };
+      })()),
     };
   }
 
