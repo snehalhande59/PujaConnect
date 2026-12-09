@@ -3,6 +3,7 @@ import {
   Get,
   Put,
   Post,
+  Delete,
   Body,
   Param,
   Query,
@@ -74,6 +75,15 @@ export class HoroscopeController {
   @ApiOperation({ summary: 'List saved Kundali Matching reports for the authenticated customer' })
   async getKundaliMatchingHistory(@CurrentUser() user: any) {
     return this.horoscopeService.getKundaliMatchingHistory(user.id);
+  }
+
+  @Delete('kundali-matching/:id')
+  @ApiOperation({ summary: 'Delete a saved Kundali Matching report' })
+  async deleteKundaliMatchingReport(
+    @CurrentUser() user: any,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.horoscopeService.deleteKundaliMatchingReport(user.id, id);
   }
 
   @Post('palm-reading')

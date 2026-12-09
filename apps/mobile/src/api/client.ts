@@ -623,6 +623,12 @@ export const api = {
     return apiRequest<any[]>('/horoscope/kundali-matching/history');
   },
 
+  async deleteKundaliMatchingReport(id: string) {
+    return apiRequest<{ deleted: boolean; id: string }>(`/horoscope/kundali-matching/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
   async analyzePalmReading(params: {
     fullName: string;
     birthDate: string;

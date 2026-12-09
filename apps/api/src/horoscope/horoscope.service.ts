@@ -926,6 +926,17 @@ export class HoroscopeService {
     });
   }
 
+  async deleteKundaliMatchingReport(userId: string, reportId: string) {
+    const profile = await this.prisma.customerProfile.findUnique({ where: { userId } });
+    if (!profile) throw new NotFoundException('Customer profile not found.');
+    const existing = await this.prisma.kundaliMatchingReport.findFirst({
+      where: { id: reportId, customerProfileId: profile.id },
+    });
+    if (!existing) throw new NotFoundException('Matching report not found.');
+    await this.prisma.kundaliMatchingReport.delete({ where: { id: reportId } });
+    return { deleted: true, id: reportId };
+  }
+
   async analyzeAndSavePalmReading(userId: string, body: any) {
     const profile = await this.prisma.customerProfile.findUnique({ where: { userId } });
     if (!profile) throw new NotFoundException('Customer profile not found.');

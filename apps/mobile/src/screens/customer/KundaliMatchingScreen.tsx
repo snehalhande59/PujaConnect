@@ -8,6 +8,7 @@ import {
   TextInput,
   ActivityIndicator,
   SafeAreaView,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
@@ -192,13 +193,52 @@ export const KundaliMatchingScreen: React.FC<KundaliMatchingScreenProps> = ({ on
               </View>
             )}
 
-            {onBookPuja && (
-              <TouchableOpacity
-                style={{ backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 12 }}
-                onPress={onBookPuja}
-              >
-                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 15 }}>Book Suggested Puja / Pandit →</Text>
-              </TouchableOpacity>
+            {Array.isArray(result.recommendedPujas) && result.recommendedPujas.length > 0 ? (
+              <View style={{ marginTop: 14 }}>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: '#78350F', marginBottom: 8 }}>
+                  🙏 Recommended Pujas for This Match ({result.recommendedPujas.length})
+                </Text>
+                {result.recommendedPujas.map((rp: any) => (
+                  <View
+                    key={rp.id}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      backgroundColor: '#FFFBEB',
+                      borderWidth: 1,
+                      borderColor: '#FDE68A',
+                      borderRadius: 10,
+                      padding: 10,
+                      marginBottom: 8,
+                    }}
+                  >
+                    <View style={{ flex: 1, marginRight: 8 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A' }}>{rp.title}</Text>
+                      <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+                        {rp.category?.name || 'Vedic Pooja'} • ₹{Number(rp.basePrice || 2100).toLocaleString('en-IN')}
+                      </Text>
+                    </View>
+                    {onBookPuja && (
+                      <TouchableOpacity
+                        onPress={onBookPuja}
+                        style={{ backgroundColor: colors.primary, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8 }}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 11 }}>Book →</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                ))}
+              </View>
+            ) : (
+              onBookPuja && (
+                <TouchableOpacity
+                  style={{ backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 12 }}
+                  onPress={onBookPuja}
+                >
+                  <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 15 }}>Book Suggested Puja / Pandit →</Text>
+                </TouchableOpacity>
+              )
             )}
           </View>
         )}
@@ -206,10 +246,50 @@ export const KundaliMatchingScreen: React.FC<KundaliMatchingScreenProps> = ({ on
         {history.length > 0 && (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Saved Matching Reports ({history.length})</Text>
-            {history.slice(0, 5).map((h) => (
-              <View key={h.id} style={styles.histRow}>
-                <Text style={styles.histNames}>{h.person1Name} & {h.person2Name}</Text>
-                <Text style={styles.histScore}>{h.totalGuna}/{h.maxGuna} Gunas</Text>
+            {history.slice(0, 10).map((h) => (
+              <View key={h.id} style={[styles.histRow, { flexDirection: 'column', alignItems: 'stretch', gap: 6 }]}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={styles.histNames}>{h.person1Name} & {h.person2Name}</Text>
+                  <Text style={styles.histScore}>{h.totalGuna}/{h.maxGuna} Gunas</Text>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TouchableOpacity
+                    onPress={() => setResult({ ...h, ashtakoot: h.ashtakootJson || h.ashtakoot })}
+                    style={{ backgroundColor: '#EFF6FF', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#1D4ED8' }}>View</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setP1Name(h.person1Name || '');
+                      setP1Date(h.person1BirthDate ? String(h.person1BirthDate).slice(0, 10) : '');
+                      setP1Time(h.person1BirthTime || '');
+                      setP1Place(h.person1BirthPlace || '');
+                      setP2Name(h.person2Name || '');
+                      setP2Date(h.person2BirthDate ? String(h.person2BirthDate).slice(0, 10) : '');
+                      setP2Time(h.person2BirthTime || '');
+                      setP2Place(h.person2BirthPlace || '');
+                      Alert.alert('Loaded for Edit', 'Details loaded into the form above. Update and tap Calculate.');
+                    }}
+                    style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#92400E' }}>Edit</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={async () => {
+                      try {
+                        await api.deleteKundaliMatchingReport(h.id);
+                        setHistory((prev) => prev.filter((item) => item.id !== h.id));
+                        if (result?.id === h.id) setResult(null);
+                      } catch (err: any) {
+                        Alert.alert('Delete Failed', err?.message || 'Could not delete report.');
+                      }
+                    }}
+                    style={{ backgroundColor: '#FEF2F2', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>Delete</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             ))}
           </View>
