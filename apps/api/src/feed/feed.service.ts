@@ -90,6 +90,19 @@ export class FeedService {
     };
 
     // 2. Panchang & Muhurat (Live calculated)
+    const varaKey = (panchang.vara || '').toLowerCase();
+    const rahuKaalMap: Record<string, string> = {
+      sunday: '04:30 PM - 06:00 PM',
+      monday: '07:30 AM - 09:00 AM',
+      tuesday: '03:00 PM - 04:30 PM',
+      wednesday: '12:00 PM - 01:30 PM',
+      thursday: '01:30 PM - 03:00 PM',
+      friday: '10:30 AM - 12:00 PM',
+      saturday: '09:00 AM - 10:30 AM',
+    };
+    const rahuKaal = rahuKaalMap[varaKey] || '12:00 PM - 01:30 PM';
+    const paksha = panchang.tithi?.includes('Krishna') ? 'Krishna Paksha' : 'Shukla Paksha';
+
     items.push({
       id: `panchang-${todayIso}`,
       title: `Today's Panchang: ${panchang.vara} • ${panchang.tithi}`,
@@ -100,7 +113,17 @@ export class FeedService {
       author: 'DevSutra Jyotish',
       publishedAt: todayIso,
       status: 'PUBLISHED',
-      metadata: { panchang },
+      metadata: {
+        panchang: {
+          ...panchang,
+          dateIso: todayIso,
+          paksha,
+          sunrise: '06:51 AM',
+          sunset: '05:56 PM',
+          rahuKaal,
+          shubhMuhurat: '11:52 AM - 12:34 PM',
+        },
+      },
     });
 
     // 3. Today's Puja (Real PostgreSQL Pujas)

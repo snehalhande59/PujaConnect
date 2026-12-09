@@ -26,8 +26,7 @@ function resolveFeedImageSource(post: any) {
   }
   const cat = String(post?.category || '').toLowerCase();
   const title = String(post?.title || '').toLowerCase();
-  if (cat.includes('panchang')) return APP_IMAGES.vedicPanchang;
-  if (cat.includes('horoscope')) return APP_IMAGES.vedicRashis;
+  if (cat.includes('panchang')) return APP_IMAGES.templeDiya;
   if (cat.includes('mantra')) return APP_IMAGES.devsutraMudra;
   if (cat.includes('astrology')) return resolveRashiGemstoneImage(title);
   if (title.includes('satyanarayan')) return APP_IMAGES.satyanarayan;
@@ -166,9 +165,57 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
           posts.map((post) => {
             const isExpanded = expandedId === post.id;
             const isSaved = Boolean(bookmarks[post.id]);
+            const panchangMeta = post.category === 'Panchang & Muhurat' ? (post as any).metadata?.panchang : null;
             return (
               <View key={post.id} style={styles.postCard}>
-                <Image source={resolveFeedImageSource(post)} style={styles.coverImg} resizeMode="cover" />
+                {post.category === 'Panchang & Muhurat' ? (
+                  <View style={styles.panchangScrollOuter}>
+                    <View style={styles.panchangScrollRoll} />
+                    <View style={styles.panchangScrollBody}>
+                      <Text style={styles.panchangScrollTitle}>आज का पंचांग</Text>
+                      <Text style={styles.panchangScrollDate}>
+                        {panchangMeta?.dateIso || post.publishedAt || new Date().toISOString().slice(0, 10)}
+                      </Text>
+                      <View style={styles.panchangCols}>
+                        <View style={styles.panchangCol}>
+                          <Text style={styles.panchangRow}>
+                            तिथि - {panchangMeta?.tithi || 'अमावस्या'}
+                          </Text>
+                          <Text style={styles.panchangRow}>
+                            नक्षत्र - {panchangMeta?.nakshatra || 'ज्येष्ठा'}
+                          </Text>
+                          <Text style={styles.panchangRow}>
+                            योग - #{panchangMeta?.yogaIndex ?? 8}
+                          </Text>
+                          <Text style={styles.panchangRow}>
+                            वार - {panchangMeta?.vara || 'Wednesday'}
+                          </Text>
+                          <Text style={styles.panchangRow}>
+                            पक्ष - {panchangMeta?.paksha || 'Krishna Paksha'}
+                          </Text>
+                        </View>
+                        <View style={styles.panchangDivider} />
+                        <View style={styles.panchangCol}>
+                          <Text style={styles.panchangRow}>
+                            सूर्योदय - {panchangMeta?.sunrise || '06:51 AM'}
+                          </Text>
+                          <Text style={styles.panchangRow}>
+                            सूर्यास्त - {panchangMeta?.sunset || '05:56 PM'}
+                          </Text>
+                          <Text style={styles.panchangRow}>
+                            शुभ मुहूर्त - {panchangMeta?.shubhMuhurat || '11:52 AM - 12:34 PM'}
+                          </Text>
+                          <Text style={styles.panchangRow}>
+                            राहुकाल - {panchangMeta?.rahuKaal || '12:00 PM - 01:30 PM'}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                    <View style={styles.panchangScrollRoll} />
+                  </View>
+                ) : (
+                  <Image source={resolveFeedImageSource(post)} style={styles.coverImg} resizeMode="cover" />
+                )}
                 <View style={styles.postBody}>
                   <View style={styles.badgeRow}>
                     <Text style={styles.catBadge}>{post.category}</Text>
@@ -239,6 +286,15 @@ const styles = StyleSheet.create({
   emptySub: { fontSize: 12, color: '#64748B', textAlign: 'center', marginTop: 4 },
   postCard: { backgroundColor: '#FFFFFF', borderRadius: 14, marginBottom: 12, borderWidth: 1, borderColor: '#F3E8D6', overflow: 'hidden' },
   coverImg: { width: '100%', height: 150 },
+  panchangScrollOuter: { backgroundColor: '#F4DFB6', paddingVertical: 8, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: '#DFC18B' },
+  panchangScrollRoll: { height: 6, backgroundColor: '#C89E5E', borderRadius: 3, marginHorizontal: 4, opacity: 0.75 },
+  panchangScrollBody: { paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center' },
+  panchangScrollTitle: { fontSize: 18, fontWeight: '800', color: '#4A2508', letterSpacing: 0.3 },
+  panchangScrollDate: { fontSize: 11, fontWeight: '700', color: '#7A491D', marginTop: 2, marginBottom: 10 },
+  panchangCols: { flexDirection: 'row', width: '100%', alignItems: 'stretch' },
+  panchangCol: { flex: 1, paddingHorizontal: 6, gap: 4 },
+  panchangDivider: { width: 1, backgroundColor: '#B58952', marginVertical: 2 },
+  panchangRow: { fontSize: 11, fontWeight: '600', color: '#3F2008', lineHeight: 16 },
   postBody: { padding: 14 },
   badgeRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   catBadge: { fontSize: 10, fontWeight: '800', color: '#92400E', backgroundColor: '#FEF3C7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
