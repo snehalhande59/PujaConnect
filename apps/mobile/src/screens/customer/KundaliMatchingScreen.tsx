@@ -240,6 +240,26 @@ export const KundaliMatchingScreen: React.FC<KundaliMatchingScreenProps> = ({ on
                 </TouchableOpacity>
               )
             )}
+
+            <View
+              style={{
+                marginTop: 12,
+                backgroundColor: '#F5F3FF',
+                borderWidth: 1,
+                borderColor: '#DDD6FE',
+                borderRadius: 12,
+                padding: 12,
+              }}
+            >
+              <Text style={{ fontSize: 13, fontWeight: '800', color: '#5B21B6', marginBottom: 4 }}>
+                💎 Kundali Gemstone Suggestion
+              </Text>
+              <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18 }}>
+                {result?.manglik?.boyManglik || result?.manglik?.girlManglik
+                  ? 'Red Coral (Moonga) — Traditionally associated with Mars (Mangal) balance. Consult a verified Pandit before wearing.'
+                  : 'Yellow Sapphire (Pukhraj) or Pearl (Moti) — Traditionally associated with harmony, wisdom, and peace. Consult a verified Pandit before wearing.'}
+              </Text>
+            </View>
           </View>
         )}
 

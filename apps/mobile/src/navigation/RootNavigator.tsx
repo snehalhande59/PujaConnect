@@ -374,16 +374,18 @@ export const RootNavigator: React.FC = () => {
           onBack={() => setCustomerDetailView({ type: 'none' })}
           onBookPuja={async (selectedPuja?: any) => {
             if (selectedPuja?.id) {
-              setCustomerDetailView({ type: 'puja_detail', puja: selectedPuja });
+              setCustomerDetailView({ type: 'booking_flow', puja: selectedPuja });
               return;
             }
             try {
               const pujas = await api.getPujas();
+              const titleQuery = (selectedPuja?.title || '').toLowerCase();
               const matched =
-                pujas.find((p: any) => /mangal|navagraha|shanti|ganesh/i.test(p.title || '')) ||
+                (titleQuery && pujas.find((p: any) => (p.title || '').toLowerCase().includes(titleQuery))) ||
+                pujas.find((p: any) => /rudrabhishek|mangal|navagraha|shanti|ganesh/i.test(p.title || '')) ||
                 pujas[0];
               if (matched) {
-                setCustomerDetailView({ type: 'puja_detail', puja: matched });
+                setCustomerDetailView({ type: 'booking_flow', puja: matched });
                 return;
               }
             } catch {}
