@@ -17,7 +17,7 @@ import { BirthDateCalendarModal, BirthTimePickerModal } from '../../components/c
 
 interface KundaliMatchingScreenProps {
   onBack: () => void;
-  onBookPuja?: () => void;
+  onBookPuja?: (puja?: any) => void;
 }
 
 export const KundaliMatchingScreen: React.FC<KundaliMatchingScreenProps> = ({ onBack, onBookPuja }) => {
@@ -221,7 +221,7 @@ export const KundaliMatchingScreen: React.FC<KundaliMatchingScreenProps> = ({ on
                     </View>
                     {onBookPuja && (
                       <TouchableOpacity
-                        onPress={onBookPuja}
+                        onPress={() => onBookPuja(rp)}
                         style={{ backgroundColor: colors.primary, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8 }}
                       >
                         <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 11 }}>Book →</Text>
@@ -234,7 +234,7 @@ export const KundaliMatchingScreen: React.FC<KundaliMatchingScreenProps> = ({ on
               onBookPuja && (
                 <TouchableOpacity
                   style={{ backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 12 }}
-                  onPress={onBookPuja}
+                  onPress={() => onBookPuja()}
                 >
                   <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 15 }}>Book Suggested Puja / Pandit →</Text>
                 </TouchableOpacity>

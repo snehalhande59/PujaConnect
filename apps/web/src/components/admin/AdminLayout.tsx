@@ -87,6 +87,7 @@ const navSections: NavSection[] = [
     title: 'ENGAGEMENT',
     items: [
       { name: 'Coupons', href: '/admin/coupons', icon: Tag },
+      { name: 'Feed Management', href: '/admin/feed', icon: Sparkles },
       { name: 'Reviews & Ratings', href: '/admin/reviews', icon: Star },
       { name: 'Notifications', href: '/admin/notifications', icon: Bell, showBadge: true },
       { name: 'Support Tickets', href: '/admin/support', icon: LifeBuoy },

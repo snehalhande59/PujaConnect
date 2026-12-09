@@ -368,7 +368,11 @@ export const RootNavigator: React.FC = () => {
       return (
         <KundaliMatchingScreen
           onBack={() => setCustomerDetailView({ type: 'none' })}
-          onBookPuja={async () => {
+          onBookPuja={async (selectedPuja?: any) => {
+            if (selectedPuja?.id) {
+              setCustomerDetailView({ type: 'puja_detail', puja: selectedPuja });
+              return;
+            }
             try {
               const pujas = await api.getPujas();
               const matched =
@@ -390,7 +394,11 @@ export const RootNavigator: React.FC = () => {
       return (
         <PalmReadingScreen
           onBack={() => setCustomerDetailView({ type: 'none' })}
-          onBookPuja={async () => {
+          onBookPuja={async (selectedPuja?: any) => {
+            if (selectedPuja?.id) {
+              setCustomerDetailView({ type: 'puja_detail', puja: selectedPuja });
+              return;
+            }
             try {
               const pujas = await api.getPujas();
               const matched =
