@@ -848,6 +848,10 @@ export function generatePersonalizedDailyHoroscope(
 
   const natalShukra = chart.planets.find((p) => p.planet === 'SHUKRA');
   const natalMerc = chart.planets.find((p) => p.planet === 'BUDHA');
+  const natalSurya = chart.planets.find((p) => p.planet === 'SURYA');
+  const natalGuru = chart.planets.find((p) => p.planet === 'GURU');
+  const natalMangal = chart.planets.find((p) => p.planet === 'MANGAL');
+  const natalShani = chart.planets.find((p) => p.planet === 'SHANI');
 
   const chartHighlights = [
     `Natal Moon in ${chart.moonSign} (${chart.nakshatra} Pada ${chart.nakshatraPada}) with ${chart.ascendant} Lagna`,
@@ -856,6 +860,37 @@ export function generatePersonalizedDailyHoroscope(
     ...(chart.sadeSati.active ? [chart.sadeSati.explanation] : []),
     ...(natalShukra && natalShukra.isAfflicted ? natalShukra.afflictionReasons : []),
   ];
+
+  const nakshatraElement =
+    ['Ashwini', 'Krittika', 'Mrigashira', 'Punarvasu', 'Pushya', 'Magha', 'Uttara Phalguni', 'Hasta', 'Chitra', 'Swati', 'Vishakha', 'Anuradha', 'Mula', 'Shravana', 'Dhanishta', 'Uttara Bhadrapada'].includes(chart.nakshatra)
+      ? 'active initiative'
+      : 'deep intuition and steady patience';
+
+  const careerInsight =
+    natalSurya && [1, 5, 9, 10, 11].includes(natalSurya.house)
+      ? `Natal Surya in House ${natalSurya.house} (${natalSurya.signName}) and today's Sun transit in House ${sunT.hLagna} from ${chart.ascendant} Lagna strengthen leadership and visibility during ${chart.currentMahadasha} Mahadasha.`
+      : `Surya (${sunT.signName}) and Budha (${mercT.signName}) activate your ${sunT.hLagna}th and ${mercT.hLagna}th Lagna houses from ${chart.ascendant}.${natalMerc?.dignity === 'EXALTED' || natalMerc?.dignity === 'OWN_SIGN' ? ' Your strong natal Budha supports structured communication and analytical judgment.' : ' Double-check timelines and written commitments before finalizing.'}`;
+
+  const financeInsight = shukraSensitive
+    ? `With natal Shukra in House ${natalShukra?.house || 1} (${natalShukra?.signName || chart.moonSign}) and ${chart.currentAntardasha} Antardasha active, review discretionary spending carefully and prioritize essentials.`
+    : `Natal Guru in House ${natalGuru?.house || 1} (${natalGuru?.signName || chart.moonSign}) combined with Shukra transiting ${venT.signName} (House ${venT.hMoon} from ${chart.moonSign}) supports balanced household and long-term value planning.`;
+
+  const relationshipInsight =
+    chart.manglikDosh.status !== 'NONE'
+      ? `With ${chart.manglikDosh.status} Mangal placement (House ${chart.manglikDosh.marsHouse}) and natal Chandra in ${chart.nakshatra}, gentle communication helps balance fiery energy in close partnerships. Moon in House ${moonT.hMoon} favors thoughtful listening.`
+      : `Natal Chandra in ${chart.moonSign} (${chart.nakshatra} Pada ${chart.nakshatraPada}) and Moon transiting House ${moonT.hMoon} highlight domestic harmony, ${nakshatraElement}, and warm bonding with family elders.`;
+
+  const healthInsight =
+    [4, 8, 12].includes(moonT.hMoon) || (natalShani && [1, 6, 8].includes(natalShani.house))
+      ? `With Shani in natal House ${natalShani?.house || 1} and Chandra transiting House ${moonT.hMoon} from ${chart.moonSign}, prioritize hydration, light sattvic meals, and unhurried rest.`
+      : `Vitality for ${chart.ascendant} Lagna remains steady (natal Mangal in House ${natalMangal?.house || 1}); morning pranayama and a calm evening routine reinforce balance.`;
+
+  const muhuratSlot =
+    moonT.hMoon % 3 === 0
+      ? '09:15 AM – 11:15 AM (Shubh Labh Choghadiya)'
+      : chandraFavorable
+      ? '08:30 AM – 10:45 AM (Morning Shubh Window)'
+      : '11:45 AM – 12:35 PM (Abhijit Muhurat)';
 
   return {
     date: isoDate,
@@ -877,12 +912,12 @@ export function generatePersonalizedDailyHoroscope(
     },
     overallTone,
     headline,
-    generalOverview: `With your natal Moon in ${chart.moonSign} (${chart.nakshatra}) and ${chart.ascendant} Lagna, today's Moon transit through ${moonT.signName} activates your ${moonT.hLagna}th house of the birth chart during ${chart.currentMahadasha} Mahadasha. ${guruFavorable ? 'Jupiter provides protective wisdom across key decisions.' : 'Measured, disciplined effort brings steady progress.'}`,
-    careerAnalysis: `Surya (${sunT.signName}) and Budha (${mercT.signName}) influence your ${sunT.hLagna}th and ${mercT.hLagna}th Lagna houses today.${natalMerc?.dignity === 'EXALTED' || natalMerc?.dignity === 'OWN_SIGN' ? ' Your strong natal Budha supports structured communication and analytical judgment.' : ' Double-check timelines and written commitments before finalizing.'}`,
-    financeAnalysis: `${shukraSensitive ? 'With Venus experiencing sensitivity in your chart or transit, review discretionary spending carefully and prioritize essentials.' : `Venus in ${venT.signName} (House ${venT.hMoon} from Rashi) supports balanced household and long-term value planning.`}`,
-    relationshipsAnalysis: `${chart.manglikDosh.status !== 'NONE' ? 'Gentle communication helps balance fiery Mars energy in close partnerships. ' : ''}Moon in House ${moonT.hMoon} highlights domestic harmony and thoughtful listening with family elders and loved ones.`,
-    healthAnalysis: `${[4, 8, 12].includes(moonT.hMoon) ? 'Prioritize hydration, light sattvic meals, and unhurried rest as the Moon traverses a sensitive house.' : 'Energy levels remain steady; morning pranayama and a calm evening routine reinforce vitality.'}`,
-    favorableWindow: chandraFavorable ? '08:30 AM – 11:30 AM (Morning Abhijit/Shubh Window)' : '11:45 AM – 12:35 PM (Abhijit Muhurat)',
+    generalOverview: `With your natal Moon in ${chart.moonSign} (${chart.nakshatra} Pada ${chart.nakshatraPada}) and ${chart.ascendant} Lagna, today's Moon transit through ${moonT.signName} activates your ${moonT.hLagna}th house during ${chart.currentMahadasha} Mahadasha and ${chart.currentAntardasha} Antardasha. ${guruFavorable ? 'Jupiter provides protective wisdom across key decisions.' : 'Measured, disciplined effort brings steady progress.'}`,
+    careerAnalysis: careerInsight,
+    financeAnalysis: financeInsight,
+    relationshipsAnalysis: relationshipInsight,
+    healthAnalysis: healthInsight,
+    favorableWindow: muhuratSlot,
     cautionWindow: 'Avoid impulsive major financial or confrontational decisions during Rahu Kaal',
     transits,
     chartHighlights,

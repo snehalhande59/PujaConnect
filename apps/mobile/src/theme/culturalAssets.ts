@@ -28,6 +28,18 @@ export const APP_IMAGES = {
   shivaParivar: require('../../assets/images/pujas/shiva-parivar.jpg'),
   akshayaTritiya: require('../../assets/images/pujas/akshaya-tritiya.jpg'),
   ambabaiPuja: require('../../assets/images/pujas/ambabai-puja.jpg'),
+  dailyDevpuja: require('../../assets/images/pujas/daily-devpuja.jpg'),
+  tulsiPuja: require('../../assets/images/pujas/tulsi-puja.jpg'),
+  hanumanPuja: require('../../assets/images/pujas/hanuman-puja.jpg'),
+
+  // 12 Rashi Gemstones (Navaratna Studio Images)
+  gemRedCoral: require('../../assets/images/gemstones/red-coral-moonga.png'),
+  gemDiamond: require('../../assets/images/gemstones/diamond-heera.png'),
+  gemEmerald: require('../../assets/images/gemstones/emerald-panna.png'),
+  gemPearl: require('../../assets/images/gemstones/pearl-moti.jpg'),
+  gemRuby: require('../../assets/images/gemstones/ruby-manik.jpg'),
+  gemYellowSapphire: require('../../assets/images/gemstones/yellow-sapphire-pukhraj.png'),
+  gemBlueSapphire: require('../../assets/images/gemstones/blue-sapphire-neelam.png'),
 
   // Pandits
   panditRameshwar: require('../../assets/images/pandits/pandit-rameshwar.jpg'),
@@ -50,6 +62,32 @@ export const APP_IMAGES = {
   rudrakshaMala: require('../../assets/images/puja-samagri/rudraksha-mala.jpg'),
   kumkumHaldi: require('../../assets/images/puja-samagri/kumkum-haldi.jpg'),
 };
+
+export function resolveRashiGemstoneImage(rashiOrGem?: string | null) {
+  const k = String(rashiOrGem || '').toLowerCase();
+  if (k.includes('mesha') || k.includes('mesh') || k.includes('aries') || k.includes('vrishchik') || k.includes('scorpio') || k.includes('coral') || k.includes('moonga') || k.includes('praval')) {
+    return APP_IMAGES.gemRedCoral;
+  }
+  if (k.includes('vrishabh') || k.includes('taurus') || k.includes('tula') || k.includes('libra') || k.includes('diamond') || k.includes('heera')) {
+    return APP_IMAGES.gemDiamond;
+  }
+  if (k.includes('mithun') || k.includes('gemini') || k.includes('kanya') || k.includes('virgo') || k.includes('emerald') || k.includes('panna')) {
+    return APP_IMAGES.gemEmerald;
+  }
+  if (k.includes('karka') || k.includes('cancer') || k.includes('pearl') || k.includes('moti')) {
+    return APP_IMAGES.gemPearl;
+  }
+  if (k.includes('simha') || k.includes('leo') || k.includes('ruby') || k.includes('manik')) {
+    return APP_IMAGES.gemRuby;
+  }
+  if (k.includes('dhanu') || k.includes('sagittarius') || k.includes('meen') || k.includes('pisces') || k.includes('yellow') || k.includes('pukhraj')) {
+    return APP_IMAGES.gemYellowSapphire;
+  }
+  if (k.includes('makar') || k.includes('capricorn') || k.includes('kumbha') || k.includes('aquarius') || k.includes('blue') || k.includes('neelam')) {
+    return APP_IMAGES.gemBlueSapphire;
+  }
+  return APP_IMAGES.gemYellowSapphire;
+}
 
 export interface CatalogPujaItem {
   id: string;

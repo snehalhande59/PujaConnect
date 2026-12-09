@@ -584,14 +584,18 @@ export const api = {
     });
   },
 
-  async saveBirthDetails(params: {
-    birthDate: string;
-    birthTime: string;
-    birthPlace: string;
-    gender?: string;
-    fullName?: string;
-  }) {
-    return apiRequest<any>('/horoscope/birth-details', {
+  async saveBirthDetails(
+    params: {
+      birthDate: string;
+      birthTime: string;
+      birthPlace: string;
+      gender?: string;
+      fullName?: string;
+    },
+    lang?: string,
+  ) {
+    const q = lang ? `?lang=${encodeURIComponent(lang)}` : '';
+    return apiRequest<any>(`/horoscope/birth-details${q}`, {
       method: 'PUT',
       body: JSON.stringify(params),
     });

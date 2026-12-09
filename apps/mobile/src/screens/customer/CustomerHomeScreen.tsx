@@ -24,6 +24,7 @@ import { api } from '../../api/client';
 import { Puja, PanditProfile, Booking } from '../../types';
 import {
   APP_IMAGES,
+  resolveRashiGemstoneImage,
   SPEEDY_PUJA_CATALOG,
   CatalogPujaItem,
   NEXT_30_DAYS_PANCHANG,
@@ -66,18 +67,25 @@ function resolvePujaImageSource(puja: any) {
     return { uri: puja.imageUrl };
   }
   const key = `${puja?.slug || ''} ${puja?.title || ''} ${puja?.name || ''}`.toLowerCase();
+  if (key.includes('daily') || key.includes('devpuja') || key.includes('panchopachar') || key.includes('shodashopachar')) return APP_IMAGES.dailyDevpuja;
+  if (key.includes('tulsi')) return APP_IMAGES.tulsiPuja;
+  if (key.includes('hanuman') || key.includes('maruti')) return APP_IMAGES.hanumanPuja;
   if (key.includes('akshaya')) return APP_IMAGES.akshayaTritiya;
   if (key.includes('ambabai') || key.includes('renuka') || key.includes('durga') || key.includes('navratri') || key.includes('ashtami') || key.includes('navami') || key.includes('devi')) return APP_IMAGES.ambabaiPuja;
   if (key.includes('lakshmi') || key.includes('diwali') || key.includes('dhanteras') || key.includes('kojagiri')) return APP_IMAGES.lakshmiPuja;
   if (key.includes('vastu') || key.includes('vaastu')) return APP_IMAGES.vaastuShanti;
   if (key.includes('griha') || key.includes('bhoomi')) return APP_IMAGES.grihaPravesh;
   if (key.includes('ganpati') || key.includes('ganesh')) return APP_IMAGES.ganpatiHawan;
-  if (key.includes('rudra') || key.includes('mahadev') || key.includes('shiv')) return APP_IMAGES.rudrabhishek;
+  if (key.includes('rudra') || key.includes('mahadev')) return APP_IMAGES.rudrabhishek;
+  if (key.includes('shiv') || key.includes('somvar') || key.includes('shiva')) return APP_IMAGES.shivaParivar;
   if (key.includes('mrityunjaya')) return APP_IMAGES.mahamrityunjaya;
   if (key.includes('navgraha') || key.includes('shani') || key.includes('kalsarpa') || key.includes('grahan') || key.includes('pitru')) return APP_IMAGES.navgrahShanti;
-  if (key.includes('vivah') || key.includes('marriage') || key.includes('tulsi') || key.includes('mangala')) return APP_IMAGES.marriagePuja;
-  if (key.includes('dhanvantari')) return APP_IMAGES.dhanvantariHawan;
-  return APP_IMAGES.satyanarayan;
+  if (key.includes('vivah') || key.includes('marriage') || key.includes('mangala')) return APP_IMAGES.marriagePuja;
+  if (key.includes('dhanvantari') || key.includes('aushadhan')) return APP_IMAGES.dhanvantariHawan;
+  if (key.includes('audumbar') || key.includes('datta') || key.includes('swami') || key.includes('kuldaivat') || key.includes('kulswamini')) return APP_IMAGES.vastuSthapana;
+  if (key.includes('deep') || key.includes('gudi')) return APP_IMAGES.templeDiya;
+  if (key.includes('satyanarayan') || key.includes('vishnu') || key.includes('vitthal')) return APP_IMAGES.satyanarayan;
+  return APP_IMAGES.templeVaranasi;
 }
 
 export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
@@ -439,7 +447,11 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
                 }}
               >
                 <TouchableOpacity onPress={onNavigateStore} style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }} activeOpacity={0.85}>
-                  <Ionicons name="diamond" size={24} color="#B45309" style={{ marginRight: 10 }} />
+                  <Image
+                    source={resolveRashiGemstoneImage(gemAdvice?.rashiKey || gemAdvice?.suggestedGemstoneEn || gemAdvice?.moonSign)}
+                    style={{ width: 46, height: 46, borderRadius: 10, marginRight: 10, backgroundColor: '#FFFFFF' }}
+                    resizeMode="cover"
+                  />
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 13, fontWeight: '800', color: '#78350F' }} numberOfLines={1}>
                       {gemAdvice ? `💎 ${gemTitle}` : t('home_gemstone_card_title')}

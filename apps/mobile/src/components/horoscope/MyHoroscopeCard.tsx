@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
+import { resolveRashiGemstoneImage } from '../../theme/culturalAssets';
 import { api } from '../../api/client';
 import { Puja } from '../../types';
 import { useAuth } from '../../context/AuthContext';
@@ -141,14 +142,18 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
     try {
       setSaving(true);
       setError(null);
-      const updated = await api.saveBirthDetails({
-        birthDate: birthDate.trim(),
-        birthTime: birthTime.trim(),
-        birthPlace: birthPlace.trim(),
-        gender,
-        fullName: cleanName,
-      });
+      const updated = await api.saveBirthDetails(
+        {
+          birthDate: birthDate.trim(),
+          birthTime: birthTime.trim(),
+          birthPlace: birthPlace.trim(),
+          gender,
+          fullName: cleanName,
+        },
+        language,
+      );
       setData(updated);
+      onHoroscopeLoaded?.(updated);
       setEditingBirth(false);
       await refreshProfile().catch(() => {});
     } catch (e: any) {
@@ -417,7 +422,7 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
                   </Text>
                 </View>
                 <Text style={styles.chandraMeta}>
-                  Chandra House {horoscope.chandraBala?.houseFromNatalMoon}
+                  {t('horoscope_chandra_house', { n: String(horoscope.chandraBala?.houseFromNatalMoon || '') })}
                 </Text>
               </View>
 
@@ -426,7 +431,7 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
               {(data as any)?.panchang && (
                 <View style={{ backgroundColor: '#FFFBEB', borderRadius: 10, padding: 10, marginVertical: 8, borderWidth: 1, borderColor: '#FDE68A' }}>
                   <Text style={{ fontSize: 12, fontWeight: '800', color: '#92400E', marginBottom: 4 }}>
-                    🪔 आजचे पंचांग (Panchang Today)
+                    🪔 {t('horoscope_panchang_title')}
                   </Text>
                   <Text style={{ fontSize: 12, color: '#1E293B', fontWeight: '600' }}>
                     {(data as any).panchang.vara} • {(data as any).panchang.tithi} • {(data as any).panchang.nakshatra}
@@ -439,19 +444,19 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
               <Text style={styles.bodyText}>{horoscope.generalOverview}</Text>
 
               <View style={styles.aspectCard}>
-                <Text style={styles.aspectLabel}>Career & Dharma</Text>
+                <Text style={styles.aspectLabel}>{t('horoscope_career_title')}</Text>
                 <Text style={styles.aspectText}>{horoscope.careerAnalysis}</Text>
               </View>
               <View style={styles.aspectCard}>
-                <Text style={styles.aspectLabel}>Finance & Planning</Text>
+                <Text style={styles.aspectLabel}>{t('horoscope_finance_title')}</Text>
                 <Text style={styles.aspectText}>{horoscope.financeAnalysis}</Text>
               </View>
               <View style={styles.aspectCard}>
-                <Text style={styles.aspectLabel}>Family & Relationships</Text>
+                <Text style={styles.aspectLabel}>{t('horoscope_relationships_title')}</Text>
                 <Text style={styles.aspectText}>{horoscope.relationshipsAnalysis}</Text>
               </View>
               <View style={styles.aspectCard}>
-                <Text style={styles.aspectLabel}>Health & Balance</Text>
+                <Text style={styles.aspectLabel}>{t('horoscope_health_title')}</Text>
                 <Text style={styles.aspectText}>{horoscope.healthAnalysis}</Text>
               </View>
 
@@ -932,12 +937,21 @@ export const MyHoroscopeCard: React.FC<MyHoroscopeCardProps> = ({
                 padding: 12,
               }}
             >
-              <Text style={{ fontSize: 13, fontWeight: '800', color: '#78350F' }}>
-                💎 {language === 'mr' ? 'तुमच्या कुंडलीनुसार सुचवलेले रत्न' : language === 'hi' ? 'आपकी कुंडली के अनुसार रत्न सुझाव' : 'Your Kundali-Suggested Gemstone'}:{' '}
-                {language === 'mr'
-                  ? (data as any).kundaliGemstoneAdvice.suggestedGemstoneMr
-                  : (data as any).kundaliGemstoneAdvice.suggestedGemstoneEn}
-              </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Image
+                  source={resolveRashiGemstoneImage((data as any).kundaliGemstoneAdvice.rashiKey || (data as any).kundaliGemstoneAdvice.moonSign || (data as any).kundaliGemstoneAdvice.suggestedGemstoneEn)}
+                  style={{ width: 52, height: 52, borderRadius: 10, backgroundColor: '#FFFFFF' }}
+                  resizeMode="cover"
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#78350F' }}>
+                    💎 {language === 'mr' ? 'तुमच्या कुंडलीनुसार सुचवलेले रत्न' : language === 'hi' ? 'आपकी कुंडली के अनुसार रत्न सुझाव' : 'Your Kundali-Suggested Gemstone'}:{' '}
+                    {language === 'mr'
+                      ? (data as any).kundaliGemstoneAdvice.suggestedGemstoneMr
+                      : (data as any).kundaliGemstoneAdvice.suggestedGemstoneEn}
+                  </Text>
+                </View>
+              </View>
               <Text style={{ fontSize: 11, color: '#92400E', marginTop: 4, lineHeight: 16 }}>
                 {(data as any).kundaliGemstoneAdvice.reason}
               </Text>

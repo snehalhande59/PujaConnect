@@ -24,6 +24,8 @@ import {
   normalizeLang,
   translateTextsWithGemini,
   getLocalizedGemstoneAdviceText,
+  buildDeterministicLocalizedHoroscope,
+  localizePanchang,
 } from './horoscope-localization';
 
 export interface SaveBirthDetailsInput {
@@ -566,12 +568,15 @@ export class HoroscopeService {
       },
       kundali: chart,
       doshasAndYogas: analyzeDoshasAndYogas(chart),
-      panchang: calculateLocationPanchang({
-        dateIso: new Date().toISOString().slice(0, 10),
-        latitude: kundali.birthLatitude ? Number(kundali.birthLatitude) : coords.latitude,
-        longitude: kundali.birthLongitude ? Number(kundali.birthLongitude) : coords.longitude,
-        timezoneOffsetHours: coords.timezoneOffsetHours,
-      }),
+      panchang: localizePanchang(
+        calculateLocationPanchang({
+          dateIso: new Date().toISOString().slice(0, 10),
+          latitude: kundali.birthLatitude ? Number(kundali.birthLatitude) : coords.latitude,
+          longitude: kundali.birthLongitude ? Number(kundali.birthLongitude) : coords.longitude,
+          timezoneOffsetHours: coords.timezoneOffsetHours,
+        }),
+        lang,
+      ),
       dasha: (() => {
         const moonPl = (chart.planets || []).find((p: any) => p.planet === 'CHANDRA' || p.planet === 'MOON');
         return calculateVimshottariDasha({
@@ -581,6 +586,10 @@ export class HoroscopeService {
       })(),
       horoscope: await (async () => {
         if (lang === 'en') return horoscope;
+        const hasGemini = Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+        if (!hasGemini) {
+          return buildDeterministicLocalizedHoroscope({ lang, chart, horoscope });
+        }
         const [
           headline,
           generalOverview,
@@ -603,6 +612,10 @@ export class HoroscopeService {
           ],
           lang,
         );
+        // If Gemini returned untranslated English, apply deterministic Vedic localization
+        if (headline === horoscope.headline && generalOverview === horoscope.generalOverview) {
+          return buildDeterministicLocalizedHoroscope({ lang, chart, horoscope });
+        }
         return {
           ...horoscope,
           headline,

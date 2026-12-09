@@ -49,9 +49,10 @@ export class HoroscopeController {
   async saveBirthDetails(
     @CurrentUser() user: any,
     @Body() body: SaveBirthDetailsDto,
+    @Query('lang') lang?: string,
   ) {
     await this.horoscopeService.saveBirthDetails(user.id, body);
-    return this.horoscopeService.getMyHoroscope(user.id);
+    return this.horoscopeService.getMyHoroscope(user.id, lang);
   }
 
   @Post('recommendations/:logId/select')

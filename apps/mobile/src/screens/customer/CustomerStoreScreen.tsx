@@ -18,6 +18,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
+import { resolveRashiGemstoneImage } from '../../theme/culturalAssets';
 import { api } from '../../api/client';
 import { Product, ProductVariant } from '../../types';
 import { useCart } from '../../context/CartContext';
@@ -371,14 +372,11 @@ export const CustomerStoreScreen: React.FC<CustomerStoreScreenProps> = ({ onBack
                         </View>
                         <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>{r.nameMr}</Text>
                         <Text style={{ fontSize: 10, color: '#64748B', marginBottom: 6 }}>{r.nameEn}</Text>
-                        {r.thumbnail ? (
-                          <Image source={{ uri: r.thumbnail }} style={{ width: '100%', height: 74, borderRadius: 8, marginBottom: 6 }} resizeMode="cover" />
-                        ) : (
-                          <View style={{ width: '100%', height: 74, borderRadius: 8, backgroundColor: '#F8FAFC', borderWidth: 1, borderStyle: 'dashed', borderColor: '#CBD5E1', alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}>
-                            <Ionicons name="diamond-outline" size={20} color="#94A3B8" />
-                            <Text style={{ fontSize: 9, color: '#64748B', marginTop: 2 }}>Image Pending</Text>
-                          </View>
-                        )}
+                        <Image
+                          source={r.thumbnail ? { uri: r.thumbnail } : resolveRashiGemstoneImage(r.key)}
+                          style={{ width: '100%', height: 74, borderRadius: 8, marginBottom: 6, backgroundColor: '#FFFFFF' }}
+                          resizeMode="cover"
+                        />
                         <Text style={{ fontSize: 11, fontWeight: '700', color: '#78350F' }} numberOfLines={1}>{r.gemstoneEn}</Text>
                         <Text style={{ fontSize: 10, color: '#92400E', marginBottom: 8 }} numberOfLines={1}>{r.gemstoneMr}</Text>
                         <TouchableOpacity
