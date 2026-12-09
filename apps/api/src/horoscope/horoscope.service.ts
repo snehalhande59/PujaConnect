@@ -277,6 +277,25 @@ export class HoroscopeService {
     };
   }
 
+  private async findDynamicPujasByKeywords(keywords: string[], excludeIds: string[] = [], limit = 2) {
+    if (!keywords.length) return [];
+    return this.prisma.puja.findMany({
+      where: {
+        isActive: true,
+        isDeleted: false,
+        id: excludeIds.length ? { notIn: excludeIds } : undefined,
+        OR: keywords.map((kw) => ({
+          title: { contains: kw, mode: 'insensitive' as const },
+        })),
+      },
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+        kits: { where: { isActive: true }, orderBy: { sortOrder: 'asc' } },
+      },
+      take: limit,
+    });
+  }
+
   /**
    * Evaluate a single Admin-configured astrological recommendation rule against real customer chart + transits
    */
@@ -545,6 +564,68 @@ export class HoroscopeService {
       });
     }
 
+    const dynamicKeywords: string[] = [];
+    if (chart.kaalSarpDosh?.present) dynamicKeywords.push('Kalsarpa', 'Navgraha');
+    if (chart.manglikDosh?.status !== 'NONE') dynamicKeywords.push('Hanuman', 'Mangala', 'Navgraha');
+    if (chart.sadeSati?.active) dynamicKeywords.push('Mahamrityunjaya', 'Rudrabhishek', 'Shani');
+    const mahaUpper = String(chart.currentMahadasha || '').toUpperCase();
+    if (mahaUpper.includes('SHUKRA')) dynamicKeywords.push('Lakshmi', 'Mahalakshmi');
+    else if (mahaUpper.includes('GURU')) dynamicKeywords.push('Satyanarayan', 'Datta', 'Vishnu');
+    else if (mahaUpper.includes('SURYA')) dynamicKeywords.push('Surya', 'Ganpati');
+    else if (mahaUpper.includes('BUDHA')) dynamicKeywords.push('Ganesh', 'Ganpati');
+    else if (mahaUpper.includes('CHANDRA')) dynamicKeywords.push('Rudrabhishek', 'Somvar');
+    else if (mahaUpper.includes('MANGAL')) dynamicKeywords.push('Hanuman', 'Navgraha');
+    else dynamicKeywords.push('Ganpati', 'Satyanarayan', 'Navgraha');
+
+    if (recommendations.length < 3) {
+      const extraPujas = await this.findDynamicPujasByKeywords(
+        dynamicKeywords,
+        Array.from(seenPujaIds),
+        3 - recommendations.length,
+      );
+      for (const ep of extraPujas) {
+        seenPujaIds.add(ep.id);
+        recommendations.push({
+          recommendationLogId: null,
+          ruleId: null,
+          ruleTitle: `${chart.moonSign} • ${chart.currentMahadasha} Dasha`,
+          planet: chart.currentMahadasha,
+          conditionType: 'CHART_MATCH',
+          whyRecommended: `Matched to your ${chart.moonSign} Rashi, ${chart.nakshatra} Nakshatra, and ${chart.currentMahadasha} Mahadasha.`,
+          astrologicalExplanation: `Selected dynamically from DevSutra's 102 Vedic Pujas for ${chart.moonSign} (${chart.ascendant} Lagna).`,
+          planetaryFactors: [
+            `Moon Rashi: ${chart.moonSign}`,
+            `Active Mahadasha: ${chart.currentMahadasha}`,
+          ],
+          traditionalBenefits: ep.benefits || [],
+          puja: {
+            id: ep.id,
+            title: ep.title,
+            slug: ep.slug,
+            description: ep.description,
+            vidhi: ep.vidhi,
+            benefits: ep.benefits,
+            durationMinutes: ep.durationMinutes,
+            basePrice: Number(ep.basePrice),
+            samagriPrice: Number(ep.samagriPrice),
+            requiredSamagri: ep.requiredSamagri,
+            availableLocations: ep.availableLocations,
+            imageUrl: ep.imageUrl,
+            category: ep.category,
+            kits: ep.kits.map((k: any) => ({
+              id: k.id,
+              kitType: k.kitType,
+              name: k.name,
+              description: k.description,
+              price: Number(k.price),
+              includedItems: k.includedItems || [],
+              isAvailable: k.isAvailable,
+            })),
+          },
+        });
+      }
+    }
+
     return {
       profileComplete: true,
       missingFields: [],
@@ -800,6 +881,17 @@ export class HoroscopeService {
 
     const ashtakoot = calculateAshtakootMilan(chart1, chart2);
 
+    const matchKeywords: string[] = [];
+    if (ashtakoot.mangalDosha && !ashtakoot.mangalDosha.compatible) {
+      matchKeywords.push('Mangala', 'Navgraha', 'Hanuman');
+    }
+    if (ashtakoot.totalGuna < 18) {
+      matchKeywords.push('Mahamrityunjaya', 'Rudrabhishek', 'Kalsarpa');
+    } else {
+      matchKeywords.push('Vivaha', 'Satyanarayan', 'Ganpati');
+    }
+    const recommendedPujas = await this.findDynamicPujasByKeywords(matchKeywords, [], 3);
+
     const saved = await this.prisma.kundaliMatchingReport.create({
       data: {
         customerProfileId: profile.id,
@@ -821,7 +913,7 @@ export class HoroscopeService {
       },
     });
 
-    return { ...saved, person1Chart: chart1, person2Chart: chart2, ashtakoot };
+    return { ...saved, person1Chart: chart1, person2Chart: chart2, ashtakoot, recommendedPujas };
   }
 
   async getKundaliMatchingHistory(userId: string) {
@@ -867,9 +959,23 @@ export class HoroscopeService {
       },
     });
 
+    const palmKeywords = ['Ganpati', 'Lakshmi', 'Mahamrityunjaya', 'Navgraha', 'Datta'];
+    const insightsText = JSON.stringify(analysis.insights || {}).toLowerCase();
+    const targetedKeywords: string[] = [];
+    if (insightsText.includes('career') || insightsText.includes('sun')) targetedKeywords.push('Surya', 'Ganpati');
+    if (insightsText.includes('health') || insightsText.includes('life')) targetedKeywords.push('Mahamrityunjaya', 'Rudrabhishek');
+    if (insightsText.includes('wealth') || insightsText.includes('mercury')) targetedKeywords.push('Lakshmi', 'Satyanarayan');
+    if (insightsText.includes('saturn') || insightsText.includes('fate')) targetedKeywords.push('Navgraha', 'Datta');
+    const recommendedPujas = await this.findDynamicPujasByKeywords(
+      targetedKeywords.length ? targetedKeywords : palmKeywords,
+      [],
+      3,
+    );
+
     return {
       id: saved.id,
       ...analysis,
+      recommendedPujas,
       createdAt: saved.createdAt,
     };
   }
