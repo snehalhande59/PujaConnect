@@ -71,6 +71,24 @@ export class FeedService {
       Simha: `${WEB_BASE}/images/gemstones/ruby-manik.jpg`,
     };
 
+    const resolveFeedPujaImage = (title: string, slug: string, idx: number) => {
+      const k = `${title} ${slug}`.toLowerCase();
+      if (k.includes('satyanarayan')) return `${WEB_BASE}/images/pujas/satyanarayan.jpg`;
+      if (k.includes('griha') || k.includes('bhoomi')) return `${WEB_BASE}/images/pujas/griha-pravesh.jpg`;
+      if (k.includes('ganesh') || k.includes('ganpati')) return `${WEB_BASE}/images/pujas/ganpati-hawan.jpg`;
+      if (k.includes('rudra') || k.includes('mahadev')) return `${WEB_BASE}/images/pujas/rudrabhishek.jpg`;
+      if (k.includes('lakshmi') || k.includes('diwali')) return `${WEB_BASE}/images/pujas/lakshmi-puja.jpg`;
+      if (k.includes('vastu') || k.includes('vaastu')) return `${WEB_BASE}/images/pujas/vaastu-shanti.jpg`;
+      if (k.includes('mrityunjaya')) return `${WEB_BASE}/images/pujas/mahamrityunjaya.jpg`;
+      if (k.includes('navgraha') || k.includes('kalsarpa')) return `${WEB_BASE}/images/pujas/navgrah-shanti.jpg`;
+      if (k.includes('tulsi')) return `${WEB_BASE}/images/pujas/tulsi-puja.jpg`;
+      if (k.includes('hanuman')) return `${WEB_BASE}/images/pujas/hanuman-puja.jpg`;
+      if (k.includes('akshaya')) return `${WEB_BASE}/images/pujas/akshaya-tritiya.jpg`;
+      if (k.includes('ambabai') || k.includes('durga')) return `${WEB_BASE}/images/pujas/ambabai-puja.jpg`;
+      if (k.includes('daily') || k.includes('devpuja')) return `${WEB_BASE}/images/pujas/daily-devpuja.jpg`;
+      return PUJA_IMG_POOL[idx % PUJA_IMG_POOL.length];
+    };
+
     // 2. Panchang & Muhurat (Live calculated)
     items.push({
       id: `panchang-${todayIso}`,
@@ -78,7 +96,7 @@ export class FeedService {
       category: 'Panchang & Muhurat',
       shortDescription: `Nakshatra: ${panchang.nakshatra} • Yoga #${panchang.yogaIndex} • Karana #${panchang.karanaIndex}`,
       content: `Today (${todayIso}) is ${panchang.vara}, ${panchang.tithi} with ${panchang.nakshatra} Nakshatra under ${panchang.convention}.`,
-      coverImage: `${WEB_BASE}/images/temples/temple-diya-decor.jpg`,
+      coverImage: `${WEB_BASE}/images/vedic/panchanga.jpg`,
       author: 'DevSutra Jyotish',
       publishedAt: todayIso,
       status: 'PUBLISHED',
@@ -93,7 +111,7 @@ export class FeedService {
         category: "Today's Puja",
         shortDescription: p.description || `${p.category?.name || 'Vedic Pooja'} • ₹${Number(p.basePrice)}`,
         content: p.vidhi || p.description || 'Authentic Vedic Puja performed by verified Gurukul Pandits.',
-        coverImage: p.imageUrl || PUJA_IMG_POOL[idx % PUJA_IMG_POOL.length],
+        coverImage: p.imageUrl || resolveFeedPujaImage(p.title || '', p.slug || '', idx),
         author: 'DevSutra Gurukul',
         publishedAt: todayIso,
         status: 'PUBLISHED',
