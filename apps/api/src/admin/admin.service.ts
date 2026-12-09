@@ -3400,20 +3400,45 @@ export class AdminService {
     const updated = await this.prisma.order.update({
       where: { id },
       data: { status },
-      include: { customerProfile: { select: { userId: true } } },
+      include: {
+        customerProfile: {
+          include: { user: { select: { id: true, email: true, phoneNumber: true } } },
+        },
+      },
     });
 
-    if (updated.customerProfile?.userId) {
+    const userId = updated.customerProfile?.userId;
+    const statusLabel = status.replace(/_/g, ' ');
+    const title = `Order ${statusLabel}`;
+    const message = `Your DevSutra order #${updated.orderNumber} status has been updated to ${statusLabel}.`;
+
+    if (userId) {
       await this.prisma.notification
         .create({
           data: {
-            userId: updated.customerProfile.userId,
-            title: `Order ${status.replace(/_/g, ' ')}`,
-            message: `Your DevSutra order #${updated.orderNumber} status has been updated to ${status.replace(/_/g, ' ')}.`,
+            userId,
+            title,
+            message,
             type: 'ORDER_UPDATE',
           },
         })
         .catch(() => {});
+    }
+
+    const phone = updated.customerProfile?.user?.phoneNumber;
+    const msg91Key = process.env.MSG91_AUTH_KEY;
+    if (phone && msg91Key) {
+      const cleanPhone = phone.replace(/\D/g, '');
+      const mobile = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+      fetch('https://control.msg91.com/api/v5/flow/', {
+        method: 'POST',
+        headers: { authkey: msg91Key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mobiles: mobile,
+          VAR1: updated.orderNumber,
+          VAR2: statusLabel,
+        }),
+      }).catch(() => {});
     }
 
     return updated;
