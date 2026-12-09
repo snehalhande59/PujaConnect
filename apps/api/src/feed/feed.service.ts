@@ -54,6 +54,23 @@ export class FeedService {
       if (ap.status === 'PUBLISHED') items.push(ap);
     }
 
+    const WEB_BASE = 'https://puja-connect-rho.vercel.app';
+    const PUJA_IMG_POOL = [
+      `${WEB_BASE}/images/pujas/satyanarayan.jpg`,
+      `${WEB_BASE}/images/pujas/ganpati-hawan.jpg`,
+      `${WEB_BASE}/images/pujas/lakshmi-puja.jpg`,
+      `${WEB_BASE}/images/pujas/rudrabhishek.jpg`,
+      `${WEB_BASE}/images/pujas/griha-pravesh.jpg`,
+      `${WEB_BASE}/images/pujas/daily-devpuja.jpg`,
+    ];
+    const GEM_IMG_MAP: Record<string, string> = {
+      Mesha: `${WEB_BASE}/images/gemstones/red-coral-moonga.png`,
+      Vrishabh: `${WEB_BASE}/images/gemstones/diamond-heera.png`,
+      Mithun: `${WEB_BASE}/images/gemstones/emerald-panna.jpg`,
+      Karka: `${WEB_BASE}/images/gemstones/pearl-moti.jpg`,
+      Simha: `${WEB_BASE}/images/gemstones/ruby-manik.jpg`,
+    };
+
     // 2. Panchang & Muhurat (Live calculated)
     items.push({
       id: `panchang-${todayIso}`,
@@ -61,6 +78,7 @@ export class FeedService {
       category: 'Panchang & Muhurat',
       shortDescription: `Nakshatra: ${panchang.nakshatra} • Yoga #${panchang.yogaIndex} • Karana #${panchang.karanaIndex}`,
       content: `Today (${todayIso}) is ${panchang.vara}, ${panchang.tithi} with ${panchang.nakshatra} Nakshatra under ${panchang.convention}.`,
+      coverImage: `${WEB_BASE}/images/temples/temple-diya-decor.jpg`,
       author: 'DevSutra Jyotish',
       publishedAt: todayIso,
       status: 'PUBLISHED',
@@ -68,14 +86,14 @@ export class FeedService {
     });
 
     // 3. Today's Puja (Real PostgreSQL Pujas)
-    for (const p of pujas) {
+    pujas.forEach((p, idx) => {
       items.push({
         id: `puja-${p.id}`,
         title: p.title,
         category: "Today's Puja",
         shortDescription: p.description || `${p.category?.name || 'Vedic Pooja'} • ₹${Number(p.basePrice)}`,
         content: p.vidhi || p.description || 'Authentic Vedic Puja performed by verified Gurukul Pandits.',
-        coverImage: p.imageUrl || null,
+        coverImage: p.imageUrl || PUJA_IMG_POOL[idx % PUJA_IMG_POOL.length],
         author: 'DevSutra Gurukul',
         publishedAt: todayIso,
         status: 'PUBLISHED',
@@ -86,7 +104,7 @@ export class FeedService {
           requiredSamagri: p.requiredSamagri,
         },
       });
-    }
+    });
 
     // 4. Astrology Tips (12 Rashis & Gemstones)
     for (const r of TWELVE_RASHI_GEMSTONES.slice(0, 4)) {
@@ -96,6 +114,7 @@ export class FeedService {
         category: 'Astrology Tips',
         shortDescription: `Traditional association: ${r.gemstoneEn}. ${r.traditionalNote}`,
         content: `${r.traditionalNote} Ruling Planet: ${r.rulingPlanet} (${r.rulingPlanetMr}).`,
+        coverImage: GEM_IMG_MAP[r.key] || `${WEB_BASE}/images/gemstones/yellow-sapphire-pukhraj.png`,
         author: 'DevSutra Jyotish',
         publishedAt: todayIso,
         status: 'PUBLISHED',
@@ -110,6 +129,7 @@ export class FeedService {
       shortDescription: 'ॐ भूर्भुवः स्वः तत्सवितुर्वरेण्यं भर्गो देवस्य धीमहि धियो यो नः प्रचोदयात्।',
       content:
         'We meditate upon the divine light of Savitr (Surya). May that supreme radiance illuminate our intellect and guide our actions.',
+      coverImage: `${WEB_BASE}/images/feed/vedic-scripture.jpg`,
       author: 'Rigveda 3.62.10',
       publishedAt: todayIso,
       status: 'PUBLISHED',

@@ -78,6 +78,7 @@ export default function AdminPujasPage() {
     basePrice: 0,
     samagriPrice: 0,
     durationMinutes: 120,
+    imageUrl: '',
     isActive: true,
   });
   const [kitsPuja, setKitsPuja] = useState<any | null>(null);
@@ -103,6 +104,7 @@ export default function AdminPujasPage() {
       basePrice: Number(p.basePrice || 0),
       samagriPrice: Number(p.samagriPrice || 0),
       durationMinutes: Number(p.durationMinutes || 120),
+      imageUrl: p.imageUrl || '',
       isActive: Boolean(p.isActive),
     });
   };
@@ -129,6 +131,7 @@ export default function AdminPujasPage() {
           basePrice: Number(editForm.basePrice),
           samagriPrice: Number(editForm.samagriPrice),
           durationMinutes: Number(editForm.durationMinutes),
+          imageUrl: editForm.imageUrl.trim() || undefined,
           isActive: editForm.isActive,
         }),
       });
@@ -585,6 +588,19 @@ export default function AdminPujasPage() {
                     onChange={(e) => setEditForm({ ...editForm, samagriPrice: Number(e.target.value) })}
                     className="w-full px-3 py-2 rounded-xl border border-stone-300"
                   />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-stone-600 mb-1">Puja Image URL</label>
+                  <input
+                    type="text"
+                    value={editForm.imageUrl}
+                    onChange={(e) => setEditForm({ ...editForm, imageUrl: e.target.value })}
+                    placeholder="https://puja-connect-rho.vercel.app/images/pujas/satyanarayan.jpg"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm"
+                  />
+                  {editForm.imageUrl ? (
+                    <img src={editForm.imageUrl} alt="Puja preview" className="mt-2 h-24 w-36 object-cover rounded-lg border" />
+                  ) : null}
                 </div>
                 <div>
                   <label className="block font-semibold mb-1">Duration (mins)</label>
