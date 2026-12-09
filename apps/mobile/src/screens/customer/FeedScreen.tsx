@@ -17,6 +17,36 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { api } from '../../api/client';
+import { APP_IMAGES, resolveRashiGemstoneImage } from '../../theme/culturalAssets';
+
+function resolveFeedImageSource(post: any) {
+  // Use Admin-uploaded custom image if it's a data URI or non-vercel external URL
+  if (post?.coverImage && /^data:image\//i.test(String(post.coverImage))) {
+    return { uri: post.coverImage };
+  }
+  const cat = String(post?.category || '').toLowerCase();
+  const title = String(post?.title || '').toLowerCase();
+  if (cat.includes('panchang')) return APP_IMAGES.templeDiya;
+  if (cat.includes('mantra')) return APP_IMAGES.devsutraMudra;
+  if (cat.includes('astrology')) return resolveRashiGemstoneImage(title);
+  if (title.includes('satyanarayan')) return APP_IMAGES.satyanarayan;
+  if (title.includes('griha') || title.includes('bhoomi')) return APP_IMAGES.grihaPravesh;
+  if (title.includes('ganesh') || title.includes('ganpati')) return APP_IMAGES.ganpatiHawan;
+  if (title.includes('rudra') || title.includes('mahadev')) return APP_IMAGES.rudrabhishek;
+  if (title.includes('lakshmi') || title.includes('diwali')) return APP_IMAGES.lakshmiPuja;
+  if (title.includes('vastu') || title.includes('vaastu')) return APP_IMAGES.vaastuShanti;
+  if (title.includes('mrityunjaya')) return APP_IMAGES.mahamrityunjaya;
+  if (title.includes('navgraha') || title.includes('kalsarpa')) return APP_IMAGES.navgrahShanti;
+  if (title.includes('tulsi')) return APP_IMAGES.tulsiPuja;
+  if (title.includes('hanuman')) return APP_IMAGES.hanumanPuja;
+  if (title.includes('akshaya')) return APP_IMAGES.akshayaTritiya;
+  if (title.includes('ambabai') || title.includes('durga')) return APP_IMAGES.ambabaiPuja;
+  if (title.includes('daily') || title.includes('devpuja')) return APP_IMAGES.dailyDevpuja;
+  if (post?.coverImage && /^https?:\/\//i.test(String(post.coverImage))) {
+    return { uri: post.coverImage };
+  }
+  return APP_IMAGES.templeVaranasi;
+}
 
 interface FeedScreenProps {
   onOpenDrawer?: () => void;
@@ -137,9 +167,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({
             const isSaved = Boolean(bookmarks[post.id]);
             return (
               <View key={post.id} style={styles.postCard}>
-                {post.coverImage && (
-                  <Image source={{ uri: post.coverImage }} style={styles.coverImg} resizeMode="cover" />
-                )}
+                <Image source={resolveFeedImageSource(post)} style={styles.coverImg} resizeMode="cover" />
                 <View style={styles.postBody}>
                   <View style={styles.badgeRow}>
                     <Text style={styles.catBadge}>{post.category}</Text>
