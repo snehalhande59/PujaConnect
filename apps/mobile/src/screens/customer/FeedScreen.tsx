@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,12 +9,14 @@ import {
   Image,
   Platform,
   StatusBar,
+  ActivityIndicator,
+  RefreshControl,
+  Share,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
-import { useLanguage } from '../../context/LanguageContext';
-import { APP_IMAGES, FEED_POSTS, FeedPost } from '../../theme/culturalAssets';
+import { api } from '../../api/client';
 
 interface FeedScreenProps {
   onOpenDrawer?: () => void;
@@ -23,338 +25,197 @@ interface FeedScreenProps {
   selectedCity?: string;
 }
 
+const FEED_CATEGORIES = [
+  'All',
+  'Daily Horoscope',
+  'Festivals & Vrat',
+  'Spiritual Articles',
+  "Today's Puja",
+  'Daily Mantra',
+  'Panchang & Muhurat',
+  'Astrology Tips',
+  'Devotional Videos',
+];
+
 export const FeedScreen: React.FC<FeedScreenProps> = ({
   onOpenDrawer,
   onOpenNotifications,
   onSelectCity,
   selectedCity = 'Pune',
 }) => {
-  const { t } = useLanguage();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [posts, setPosts] = useState<FeedPost[]>(FEED_POSTS);
-  const [likedPosts, setLikedPosts] = useState<{ [id: string]: boolean }>({});
   const insets = useSafeAreaInsets();
-  const headerPaddingTop = Platform.OS === 'android'
-    ? (StatusBar.currentHeight || 28) + 8
-    : Math.max(insets.top, 20) + 6;
+  const headerPaddingTop =
+    Platform.OS === 'android' ? (StatusBar.currentHeight || 28) + 8 : Math.max(insets.top, 20) + 6;
 
-  const toggleLike = (id: string) => {
-    setLikedPosts((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [posts, setPosts] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [bookmarks, setBookmarks] = useState<Record<string, boolean>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const filteredPosts = posts.filter((p) =>
-    p.title.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const loadFeed = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await api.getFeedPosts({
+        category: selectedCategory,
+        search: searchQuery,
+      });
+      setPosts(Array.isArray(res?.items) ? res.items : []);
+    } catch {
+      setPosts([]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [selectedCategory, searchQuery]);
+
+  useEffect(() => {
+    loadFeed();
+  }, [loadFeed]);
 
   return (
     <View style={styles.safe}>
-      {/* Top App Header */}
       <View style={[styles.header, { paddingTop: headerPaddingTop }]}>
         <TouchableOpacity style={styles.menuBtn} onPress={onOpenDrawer} activeOpacity={0.7}>
-          <View style={styles.hamburgerContainer}>
-            <View style={styles.hamburgerBar} />
-            <View style={styles.hamburgerBar} />
-            <View style={styles.hamburgerBar} />
-          </View>
+          <Ionicons name="menu" size={24} color={colors.primary} />
         </TouchableOpacity>
-
         <TouchableOpacity style={styles.locationSelector} onPress={onSelectCity} activeOpacity={0.7}>
-          <Ionicons name="location" size={17} color={colors.primary} />
+          <Ionicons name="location" size={16} color={colors.primary} />
           <Text style={styles.locationText}>{selectedCity}</Text>
           <Ionicons name="chevron-down" size={14} color={colors.primary} />
         </TouchableOpacity>
-
         <TouchableOpacity style={styles.bellBtn} onPress={onOpenNotifications} activeOpacity={0.7}>
-          <Ionicons name="notifications-outline" size={24} color={colors.primary} />
+          <Ionicons name="notifications-outline" size={23} color={colors.primary} />
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Search Bar with Filter Sliders Icon */}
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadFeed(); }} />}
+      >
+        <Text style={styles.pageTitle}>DevSutra Feed</Text>
+        <Text style={styles.pageSub}>Panchang, Daily Mantras, Pujas & Vedic Wisdom</Text>
+
         <View style={styles.searchRow}>
-          <View style={styles.searchBar}>
-            <Ionicons name="search" size={18} color="#8C7A70" style={{ marginRight: 8 }} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder={t('feed_title')}
-              placeholderTextColor="#8C7A70"
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-            />
-          </View>
-          <TouchableOpacity style={styles.filterBtn}>
-            <Ionicons name="options-outline" size={20} color={colors.primary} />
-          </TouchableOpacity>
+          <Ionicons name="search" size={16} color="#94A3B8" />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search articles, mantras, pujas..."
+            placeholderTextColor="#94A3B8"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
         </View>
 
-        {/* Feed Posts */}
-        {filteredPosts.map((post) => {
-          const isLiked = !!likedPosts[post.id];
-          const likeCount = post.likes + (isLiked ? 1 : 0);
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
+          {FEED_CATEGORIES.map((cat) => (
+            <TouchableOpacity
+              key={cat}
+              onPress={() => setSelectedCategory(cat)}
+              style={[styles.catChip, selectedCategory === cat && styles.catChipActive]}
+            >
+              <Text style={[styles.catText, selectedCategory === cat && styles.catTextActive]}>
+                {cat}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
 
-          return (
-            <View key={post.id} style={styles.postCard}>
-              {/* Header: Pandit Avatar, Title, Date */}
-              <View style={styles.postHeader}>
-                <Image
-                  source={APP_IMAGES.panditAvatar}
-                  style={styles.panditIcon}
-                  resizeMode="contain"
-                />
-                <View style={styles.headerTextCol}>
+        {loading ? (
+          <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: 28 }} />
+        ) : posts.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Ionicons name="book-outline" size={38} color="#B45309" />
+            <Text style={styles.emptyTitle}>No feed posts found</Text>
+            <Text style={styles.emptySub}>Try another category or search term.</Text>
+          </View>
+        ) : (
+          posts.map((post) => {
+            const isExpanded = expandedId === post.id;
+            const isSaved = Boolean(bookmarks[post.id]);
+            return (
+              <View key={post.id} style={styles.postCard}>
+                {post.coverImage && (
+                  <Image source={{ uri: post.coverImage }} style={styles.coverImg} resizeMode="cover" />
+                )}
+                <View style={styles.postBody}>
+                  <View style={styles.badgeRow}>
+                    <Text style={styles.catBadge}>{post.category}</Text>
+                    <Text style={styles.dateText}>{post.publishedAt}</Text>
+                  </View>
                   <Text style={styles.postTitle}>{post.title}</Text>
-                  <Text style={styles.postDate}>{post.date}</Text>
+                  <Text style={styles.postDesc} numberOfLines={isExpanded ? undefined : 2}>
+                    {isExpanded ? post.content || post.shortDescription : post.shortDescription}
+                  </Text>
+                  <View style={styles.actionRow}>
+                    <TouchableOpacity onPress={() => setExpandedId(isExpanded ? null : post.id)}>
+                      <Text style={styles.readMore}>{isExpanded ? 'Show Less' : 'Read More →'}</Text>
+                    </TouchableOpacity>
+                    <View style={{ flexDirection: 'row', gap: 14 }}>
+                      <TouchableOpacity
+                        onPress={() => setBookmarks((prev) => ({ ...prev, [post.id]: !prev[post.id] }))}
+                      >
+                        <Ionicons
+                          name={isSaved ? 'bookmark' : 'bookmark-outline'}
+                          size={19}
+                          color={isSaved ? colors.primary : '#64748B'}
+                        />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => Share.share({ message: `${post.title}\n\n${post.shortDescription}` })}
+                      >
+                        <Ionicons name="share-social-outline" size={19} color="#64748B" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                 </View>
               </View>
-
-              {/* Video Player Container */}
-              <TouchableOpacity style={styles.videoPlayerBox} activeOpacity={0.9}>
-                <Image source={post.thumbnail} style={styles.videoThumbnail} resizeMode="cover" />
-                <View style={styles.videoDarkOverlay} />
-                <View style={styles.playButtonCircle}>
-                  <Ionicons name="play" size={26} color="#FFFFFF" style={{ marginLeft: 3 }} />
-                </View>
-                <View style={styles.videoBadge}>
-                  <Ionicons name="sparkles" size={11} color="#FFE26B" style={{ marginRight: 4 }} />
-                  <Text style={styles.videoBadgeText}>{post.category}</Text>
-                </View>
-                <View style={styles.durationBadge}>
-                  <Ionicons name="time-outline" size={11} color="#FFFFFF" style={{ marginRight: 3 }} />
-                  <Text style={styles.durationBadgeText}>{post.duration}</Text>
-                </View>
-              </TouchableOpacity>
-
-              {/* Action Stats Footer */}
-              <View style={styles.postFooter}>
-                <TouchableOpacity
-                  style={styles.statAction}
-                  onPress={() => toggleLike(post.id)}
-                >
-                  <Ionicons
-                    name={isLiked ? 'heart' : 'heart-outline'}
-                    size={22}
-                    color={isLiked ? '#B91C1C' : '#382820'}
-                  />
-                  <Text style={styles.statNumber}>{likeCount}</Text>
-                </TouchableOpacity>
-
-                <View style={styles.statAction}>
-                  <Ionicons name="eye-outline" size={22} color="#382820" />
-                  <Text style={styles.statNumber}>{post.views}</Text>
-                </View>
-
-                <TouchableOpacity style={[styles.statAction, { marginLeft: 'auto' }]}>
-                  <Ionicons name="share-social-outline" size={20} color="#382820" />
-                </TouchableOpacity>
-              </View>
-            </View>
-          );
-        })}
+            );
+          })
+        )}
       </ScrollView>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: '#FFF8EC', // Warm cream background matching screenshot
-  },
+  safe: { flex: 1, backgroundColor: '#FDF8F2' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingBottom: 10,
-    backgroundColor: '#FFF8EC',
+    backgroundColor: '#FFFDF9',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3E8D6',
   },
-  menuBtn: {
-    padding: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-    height: 36,
-    width: 36,
-  },
-  hamburgerContainer: {
-    justifyContent: 'space-between',
-    height: 16,
-    width: 22,
-  },
-  hamburgerBar: {
-    width: 22,
-    height: 2.5,
-    backgroundColor: colors.primary,
-    borderRadius: 2,
-  },
-  locationSelector: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-  },
-  locationText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  bellBtn: {
-    padding: 6,
-    height: 36,
-    width: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scrollContent: {
-    paddingBottom: 40,
-  },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    gap: 12,
-    marginVertical: 10,
-  },
-  searchBar: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 13,
-    color: colors.textPrimary,
-  },
-  filterBtn: {
-    padding: 8,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  postCard: {
-    backgroundColor: '#FFF8EC',
-    marginBottom: 16,
-    paddingVertical: 8,
-  },
-  postHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingHorizontal: 16,
-    marginBottom: 12,
-    gap: 10,
-  },
-  panditIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    marginTop: 2,
-  },
-  headerTextCol: {
-    flex: 1,
-  },
-  postTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.primary,
-    lineHeight: 18,
-    marginBottom: 4,
-  },
-  postDate: {
-    fontSize: 11,
-    color: '#8C7A70',
-  },
-  videoPlayerBox: {
-    width: '100%',
-    height: 215,
-    backgroundColor: '#1E1410',
-    justifyContent: 'center',
-    alignItems: 'center',
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  videoThumbnail: {
-    ...StyleSheet.absoluteFill,
-    width: '100%',
-    height: '100%',
-  },
-  videoDarkOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(26, 12, 16, 0.40)',
-  },
-  playButtonCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: 'rgba(123, 38, 53, 0.90)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#C49A45',
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  videoBadge: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
-    backgroundColor: 'rgba(123, 38, 53, 0.92)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-  },
-  videoBadgeText: {
-    color: '#FFF8EC',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  durationBadge: {
-    position: 'absolute',
-    bottom: 12,
-    right: 12,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 4,
-  },
-  durationBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  postFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    gap: 24,
-  },
-  statAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  statNumber: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#382820',
-  },
+  menuBtn: { padding: 4 },
+  locationSelector: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  locationText: { fontSize: 14, fontWeight: '700', color: colors.primary },
+  bellBtn: { padding: 4 },
+  content: { padding: 16, paddingBottom: 100 },
+  pageTitle: { fontSize: 22, fontWeight: '800', color: '#78350F' },
+  pageSub: { fontSize: 12, color: '#92400E', marginBottom: 12 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 10 },
+  searchInput: { flex: 1, paddingVertical: 9, paddingLeft: 8, fontSize: 13, color: '#0F172A' },
+  catChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', marginRight: 8 },
+  catChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  catText: { fontSize: 12, fontWeight: '600', color: '#475569' },
+  catTextActive: { color: '#FFFFFF', fontWeight: '700' },
+  emptyCard: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 28, alignItems: 'center', borderWidth: 1, borderColor: '#F3E8D6' },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A', marginTop: 10 },
+  emptySub: { fontSize: 12, color: '#64748B', textAlign: 'center', marginTop: 4 },
+  postCard: { backgroundColor: '#FFFFFF', borderRadius: 14, marginBottom: 12, borderWidth: 1, borderColor: '#F3E8D6', overflow: 'hidden' },
+  coverImg: { width: '100%', height: 150 },
+  postBody: { padding: 14 },
+  badgeRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
+  catBadge: { fontSize: 10, fontWeight: '800', color: '#92400E', backgroundColor: '#FEF3C7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
+  dateText: { fontSize: 11, color: '#94A3B8' },
+  postTitle: { fontSize: 15, fontWeight: '800', color: '#0F172A', marginBottom: 4 },
+  postDesc: { fontSize: 12, color: '#475569', lineHeight: 18 },
+  actionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
+  readMore: { fontSize: 12, fontWeight: '800', color: colors.primary },
 });

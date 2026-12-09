@@ -629,6 +629,37 @@ export const api = {
     });
   },
 
+  async getWalletSummary() {
+    return apiRequest<any>('/wallet/summary');
+  },
+
+  async getWalletTransactions(params?: { search?: string; type?: string; status?: string; page?: number }) {
+    const q = new URLSearchParams();
+    if (params?.search) q.set('search', params.search);
+    if (params?.type) q.set('type', params.type);
+    if (params?.status) q.set('status', params.status);
+    if (params?.page) q.set('page', String(params.page));
+    const qs = q.toString();
+    return apiRequest<any>(`/wallet/transactions${qs ? `?${qs}` : ''}`);
+  },
+
+  async getWalletRefunds() {
+    return apiRequest<any[]>('/wallet/refunds');
+  },
+
+  async getWalletRewards() {
+    return apiRequest<any>('/wallet/rewards');
+  },
+
+  async getFeedPosts(params?: { category?: string; search?: string; page?: number }) {
+    const q = new URLSearchParams();
+    if (params?.category) q.set('category', params.category);
+    if (params?.search) q.set('search', params.search);
+    if (params?.page) q.set('page', String(params.page));
+    const qs = q.toString();
+    return apiRequest<any>(`/feed${qs ? `?${qs}` : ''}`);
+  },
+
   async analyzePalmReading(params: {
     fullName: string;
     birthDate: string;

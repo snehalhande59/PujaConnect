@@ -21,6 +21,8 @@ import { AdminModule } from './admin/admin.module';
 import { MailModule } from './mail/mail.module';
 import { CouponsModule } from './coupons/coupons.module';
 import { HoroscopeModule } from './horoscope/horoscope.module';
+import { WalletModule } from './wallet/wallet.module';
+import { FeedModule } from './feed/feed.module';
 
 @Module({
   imports: [
@@ -49,6 +51,8 @@ import { HoroscopeModule } from './horoscope/horoscope.module';
     SupportModule,
     AdminModule,
     HoroscopeModule,
+    WalletModule,
+    FeedModule,
   ],
 })
 export class AppModule {}

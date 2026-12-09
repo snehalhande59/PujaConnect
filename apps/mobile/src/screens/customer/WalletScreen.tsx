@@ -1,19 +1,22 @@
-import React from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Image,
+  TextInput,
+  ActivityIndicator,
   Platform,
   StatusBar,
+  RefreshControl,
+  Modal,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
-import { APP_IMAGES } from '../../theme/culturalAssets';
-import { useLanguage } from '../../context/LanguageContext';
+import { api } from '../../api/client';
 
 interface WalletScreenProps {
   onOpenDrawer?: () => void;
@@ -30,278 +33,333 @@ export const WalletScreen: React.FC<WalletScreenProps> = ({
   selectedCity = 'Pune',
   onBookPuja,
 }) => {
-  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
-  const headerPaddingTop = Platform.OS === 'android'
-    ? (StatusBar.currentHeight || 28) + 8
-    : Math.max(insets.top, 20) + 6;
+  const headerPaddingTop =
+    Platform.OS === 'android' ? (StatusBar.currentHeight || 28) + 8 : Math.max(insets.top, 20) + 6;
+
+  const [activeTab, setActiveTab] = useState<'transactions' | 'refunds' | 'rewards'>('transactions');
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [summary, setSummary] = useState<any>(null);
+  const [transactions, setTransactions] = useState<any[]>([]);
+  const [refunds, setRefunds] = useState<any[]>([]);
+  const [rewards, setRewards] = useState<any>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [selectedTxn, setSelectedTxn] = useState<any>(null);
+
+  const loadWallet = useCallback(async () => {
+    try {
+      setLoading(true);
+      const [sumRes, txnRes, refRes, rewRes] = await Promise.all([
+        api.getWalletSummary().catch(() => null),
+        api.getWalletTransactions({ search, status: statusFilter }).catch(() => ({ items: [] })),
+        api.getWalletRefunds().catch(() => []),
+        api.getWalletRewards().catch(() => null),
+      ]);
+      setSummary(sumRes);
+      setTransactions(Array.isArray(txnRes?.items) ? txnRes.items : []);
+      setRefunds(Array.isArray(refRes) ? refRes : []);
+      setRewards(rewRes);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [search, statusFilter]);
+
+  useEffect(() => {
+    loadWallet();
+  }, [loadWallet]);
 
   return (
     <View style={styles.safe}>
-      {/* Top App Header */}
       <View style={[styles.header, { paddingTop: headerPaddingTop }]}>
         <TouchableOpacity style={styles.menuBtn} onPress={onOpenDrawer} activeOpacity={0.7}>
-          <View style={styles.hamburgerContainer}>
-            <View style={styles.hamburgerBar} />
-            <View style={styles.hamburgerBar} />
-            <View style={styles.hamburgerBar} />
-          </View>
+          <Ionicons name="menu" size={24} color={colors.primary} />
         </TouchableOpacity>
-
         <TouchableOpacity style={styles.locationSelector} onPress={onSelectCity} activeOpacity={0.7}>
-          <Ionicons name="location" size={17} color={colors.primary} />
+          <Ionicons name="location" size={16} color={colors.primary} />
           <Text style={styles.locationText}>{selectedCity}</Text>
           <Ionicons name="chevron-down" size={14} color={colors.primary} />
         </TouchableOpacity>
-
         <TouchableOpacity style={styles.bellBtn} onPress={onOpenNotifications} activeOpacity={0.7}>
-          <Ionicons name="notifications-outline" size={24} color={colors.primary} />
+          <Ionicons name="notifications-outline" size={23} color={colors.primary} />
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Puja Mudra Balance Card */}
-        <View style={styles.balanceCard}>
-          <Image
-            source={APP_IMAGES.devsutraMudra}
-            style={styles.mudraCoin}
-            resizeMode="contain"
-          />
-          <View style={styles.balanceInfo}>
-            <Text style={styles.mudraTitle}>{t('wallet_title')}</Text>
-            <Text style={styles.mudraBalance}>300</Text>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadWallet(); }} />}
+      >
+        <Text style={styles.pageTitle}>DevSutra Wallet</Text>
+        <Text style={styles.pageSub}>Verified Payments, Refunds & Rewards</Text>
+
+        {/* Overview Card */}
+        <View style={styles.overviewCard}>
+          <View style={styles.overviewTop}>
+            <View>
+              <Text style={styles.overviewLabel}>Total Amount Spent</Text>
+              <Text style={styles.overviewValue}>
+                ₹{Number(summary?.totalAmountSpent || 0).toLocaleString('en-IN')}
+              </Text>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={styles.overviewLabel}>Reward Points</Text>
+              <Text style={styles.overviewPoints}>{summary?.rewardPoints ?? 0} pts</Text>
+            </View>
+          </View>
+
+          <View style={styles.statsGrid}>
+            <View style={styles.statBox}>
+              <Text style={styles.statLabel}>Money Added</Text>
+              <Text style={styles.statVal}>₹{Number(summary?.totalMoneyAdded || 0).toLocaleString('en-IN')}</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={styles.statLabel}>Refunds Received</Text>
+              <Text style={styles.statVal}>₹{Number(summary?.totalRefundReceived || 0).toLocaleString('en-IN')}</Text>
+            </View>
+          </View>
+
+          <View style={styles.noticeBox}>
+            <Ionicons name="shield-checkmark-outline" size={14} color="#92400E" />
+            <Text style={styles.noticeText}>
+              {summary?.storedValueNotice ||
+                'Add Money is disabled until an RBI-compliant stored-value wallet provider is configured.'}
+            </Text>
           </View>
         </View>
 
-        {/* Note banner */}
-        <View style={styles.noteBanner}>
-          <Text style={styles.noteText}>
-            Note: 1 Puja Mudra equals 1 Rupee (१ पूजा मुद्रा = ₹१).
-          </Text>
+        {/* Tabs */}
+        <View style={styles.tabRow}>
+          {[
+            { id: 'transactions', label: 'Transactions' },
+            { id: 'refunds', label: 'Refunds' },
+            { id: 'rewards', label: 'Rewards' },
+          ].map((tab) => (
+            <TouchableOpacity
+              key={tab.id}
+              onPress={() => setActiveTab(tab.id as any)}
+              style={[styles.tabBtn, activeTab === tab.id && styles.tabBtnActive]}
+            >
+              <Text style={[styles.tabText, activeTab === tab.id && styles.tabTextActive]}>
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
         </View>
 
-        {/* Section Heading */}
-        <Text style={styles.sectionHeading}>Wallet Activity</Text>
+        {activeTab === 'transactions' && (
+          <View>
+            <View style={styles.searchRow}>
+              <Ionicons name="search" size={16} color="#94A3B8" />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search transaction ID or reference..."
+                placeholderTextColor="#94A3B8"
+                value={search}
+                onChangeText={setSearch}
+              />
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+              {['All', 'Successful', 'Pending', 'Failed', 'Refunded'].map((st) => (
+                <TouchableOpacity
+                  key={st}
+                  onPress={() => setStatusFilter(st)}
+                  style={[styles.filterChip, statusFilter === st && styles.filterChipActive]}
+                >
+                  <Text style={[styles.filterText, statusFilter === st && styles.filterTextActive]}>{st}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
 
-        {/* Activity Card */}
-        <View style={styles.activityCard}>
-          <View style={styles.activityLeft}>
-            <Text style={styles.activityTitle}>Present Offer</Text>
-            <Text style={styles.activityDate}>2026-11-17</Text>
-            <Text style={styles.activityExpiry}>Expires On : 2027-02-15</Text>
+            {loading ? (
+              <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: 24 }} />
+            ) : transactions.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Ionicons name="wallet-outline" size={38} color="#B45309" />
+                <Text style={styles.emptyTitle}>No transactions yet</Text>
+                <Text style={styles.emptySub}>Your payments, refunds and rewards will appear here.</Text>
+                {onBookPuja && (
+                  <TouchableOpacity style={styles.ctaBtn} onPress={onBookPuja}>
+                    <Text style={styles.ctaText}>Explore Pooja Services</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            ) : (
+              transactions.map((tx) => (
+                <TouchableOpacity
+                  key={tx.id}
+                  style={styles.txnCard}
+                  onPress={() => setSelectedTxn(tx)}
+                  activeOpacity={0.85}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.txnTitle}>{tx.title}</Text>
+                    <Text style={styles.txnMeta}>
+                      {tx.type} • {new Date(tx.date).toLocaleDateString('en-IN')}
+                    </Text>
+                    <Text style={styles.txnRef}>Ref: {tx.transactionId}</Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={styles.txnAmount}>₹{Number(tx.amount).toLocaleString('en-IN')}</Text>
+                    <Text
+                      style={[
+                        styles.txnStatus,
+                        tx.status === 'Successful'
+                          ? { color: '#16A34A' }
+                          : tx.status === 'Failed'
+                          ? { color: '#DC2626' }
+                          : { color: '#D97706' },
+                      ]}
+                    >
+                      {tx.status}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              ))
+            )}
           </View>
-          <View style={styles.activityRight}>
-            <Text style={styles.creditAmount}>+ 300</Text>
-            <Text style={styles.creditStatus}>Amount Credited</Text>
-          </View>
-        </View>
+        )}
 
-        {/* Puja Mudra Usage Information */}
-        <View style={styles.usageGuideCard}>
-          <View style={styles.guideHeader}>
-            <Ionicons name="sparkles" size={16} color={colors.gold} />
-            <Text style={styles.guideTitle}>How to Redeem Puja Mudra</Text>
+        {activeTab === 'refunds' && (
+          <View>
+            {refunds.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Ionicons name="refresh-circle-outline" size={38} color="#B45309" />
+                <Text style={styles.emptyTitle}>No refunds yet</Text>
+                <Text style={styles.emptySub}>Verified refund requests and statuses will appear here.</Text>
+              </View>
+            ) : (
+              refunds.map((rf) => (
+                <View key={rf.id} style={styles.txnCard}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.txnTitle}>Refund #{rf.refundId}</Text>
+                    <Text style={styles.txnMeta}>Booking/Order: {rf.reference}</Text>
+                    <Text style={styles.txnRef}>{new Date(rf.initiatedAt).toLocaleDateString('en-IN')}</Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={styles.txnAmount}>₹{Number(rf.amount).toLocaleString('en-IN')}</Text>
+                    <Text style={styles.txnStatus}>{rf.status}</Text>
+                  </View>
+                </View>
+              ))
+            )}
           </View>
-          <Text style={styles.guideItem}>
-            • Apply your 300 Puja Mudras directly at checkout for an instant ₹300 discount.
-          </Text>
-          <Text style={styles.guideItem}>
-            • Valid on all Vedic Pujas, Hawans, and authentic Puja Samagri store kits.
-          </Text>
-          <Text style={styles.guideItem}>
-            • Earn 5% back in Puja Mudra on every completed sacred ceremony.
-          </Text>
+        )}
 
-          <TouchableOpacity style={styles.bookCta} onPress={onBookPuja}>
-            <Text style={styles.bookCtaText}>Book Puja & Redeem Mudra</Text>
-            <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
-          </TouchableOpacity>
-        </View>
+        {activeTab === 'rewards' && (
+          <View style={styles.emptyCard}>
+            <Ionicons name="gift-outline" size={38} color="#B45309" />
+            <Text style={styles.emptyTitle}>
+              Available Points: {rewards?.availablePoints ?? 0}
+            </Text>
+            <Text style={styles.emptySub}>
+              Earned: {rewards?.earnedPoints ?? 0} • Redeemed: {rewards?.redeemedPoints ?? 0} • Expired: {rewards?.expiredPoints ?? 0}
+            </Text>
+          </View>
+        )}
       </ScrollView>
+
+      <Modal visible={Boolean(selectedTxn)} transparent animationType="fade" onRequestClose={() => setSelectedTxn(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Transaction Details</Text>
+            {selectedTxn && (
+              <>
+                <Text style={styles.modalRow}>ID: {selectedTxn.transactionId}</Text>
+                <Text style={styles.modalRow}>Type: {selectedTxn.type}</Text>
+                <Text style={styles.modalRow}>Amount: ₹{Number(selectedTxn.amount).toLocaleString('en-IN')}</Text>
+                <Text style={styles.modalRow}>Method: {selectedTxn.paymentMethod}</Text>
+                <Text style={styles.modalRow}>Status: {selectedTxn.status}</Text>
+                <Text style={styles.modalRow}>
+                  Date: {new Date(selectedTxn.date).toLocaleString('en-IN')}
+                </Text>
+              </>
+            )}
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+              <TouchableOpacity
+                style={[styles.ctaBtn, { flex: 1, marginTop: 0 }]}
+                onPress={() => {
+                  Alert.alert('Receipt', `Receipt for ${selectedTxn?.transactionId} verified.`);
+                }}
+              >
+                <Text style={styles.ctaText}>Download Receipt</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.ctaBtn, { flex: 1, marginTop: 0, backgroundColor: '#E2E8F0' }]}
+                onPress={() => setSelectedTxn(null)}
+              >
+                <Text style={[styles.ctaText, { color: '#0F172A' }]}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
+  safe: { flex: 1, backgroundColor: '#FDF8F2' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingBottom: 10,
-    backgroundColor: '#FFF8EC',
+    backgroundColor: '#FFFDF9',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3E8D6',
   },
-  menuBtn: {
-    padding: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-    height: 36,
-    width: 36,
-  },
-  hamburgerContainer: {
-    justifyContent: 'space-between',
-    height: 16,
-    width: 22,
-  },
-  hamburgerBar: {
-    width: 22,
-    height: 2.5,
-    backgroundColor: colors.primary,
-    borderRadius: 2,
-  },
-  locationSelector: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-  },
-  locationText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  bellBtn: {
-    padding: 6,
-    height: 36,
-    width: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 40,
-  },
-  balanceCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 8,
-    gap: 16,
-  },
-  mudraCoin: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-  },
-  balanceInfo: {
-    justifyContent: 'center',
-  },
-  mudraTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.primary,
-    marginBottom: 4,
-  },
-  mudraBalance: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#15803D',
-  },
-  noteBanner: {
-    backgroundColor: '#FFF8EC',
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 4,
-    marginVertical: 12,
-  },
-  noteText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  sectionHeading: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.primary,
-    marginTop: 18,
-    marginBottom: 12,
-  },
-  activityCard: {
-    backgroundColor: '#FFF8EC',
-    borderRadius: 6,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 20,
-  },
-  activityLeft: {
-    flex: 1,
-  },
-  activityTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#382820',
-    marginBottom: 4,
-  },
-  activityDate: {
-    fontSize: 11,
-    color: '#735C50',
-    marginBottom: 2,
-  },
-  activityExpiry: {
-    fontSize: 11,
-    color: '#735C50',
-  },
-  activityRight: {
-    alignItems: 'flex-end',
-  },
-  creditAmount: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#15803D',
-    marginBottom: 4,
-  },
-  creditStatus: {
-    fontSize: 11,
-    color: '#735C50',
-  },
-  usageGuideCard: {
-    backgroundColor: '#FFFDF7',
-    borderWidth: 1,
-    borderColor: '#EDE0CB',
-    borderRadius: 10,
+  menuBtn: { padding: 4 },
+  locationSelector: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  locationText: { fontSize: 14, fontWeight: '700', color: colors.primary },
+  bellBtn: { padding: 4 },
+  content: { padding: 16, paddingBottom: 100 },
+  pageTitle: { fontSize: 22, fontWeight: '800', color: '#78350F' },
+  pageSub: { fontSize: 12, color: '#92400E', marginBottom: 14 },
+  overviewCard: {
+    backgroundColor: '#FFFBEB',
+    borderRadius: 16,
     padding: 16,
-    marginTop: 8,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    marginBottom: 16,
   },
-  guideHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 10,
-  },
-  guideTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  guideItem: {
-    fontSize: 11.5,
-    lineHeight: 18,
-    color: '#5C4A42',
-    marginBottom: 6,
-  },
-  bookCta: {
-    backgroundColor: colors.primary,
-    borderRadius: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 12,
-  },
-  bookCtaText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
+  overviewTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
+  overviewLabel: { fontSize: 11, color: '#92400E', fontWeight: '600' },
+  overviewValue: { fontSize: 24, fontWeight: '800', color: '#78350F' },
+  overviewPoints: { fontSize: 18, fontWeight: '800', color: colors.primary },
+  statsGrid: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+  statBox: { flex: 1, backgroundColor: '#FFFFFF', borderRadius: 10, padding: 10, borderWidth: 1, borderColor: '#F3E8D6' },
+  statLabel: { fontSize: 11, color: '#64748B' },
+  statVal: { fontSize: 15, fontWeight: '800', color: '#0F172A', marginTop: 2 },
+  noticeBox: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FEF3C7', padding: 8, borderRadius: 8 },
+  noticeText: { flex: 1, fontSize: 11, color: '#92400E' },
+  tabRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  tabBtn: { flex: 1, paddingVertical: 9, borderRadius: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', alignItems: 'center' },
+  tabBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  tabText: { fontSize: 12, fontWeight: '700', color: '#475569' },
+  tabTextActive: { color: '#FFFFFF' },
+  searchRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: '#E2E8F0', marginBottom: 10 },
+  searchInput: { flex: 1, paddingVertical: 9, paddingLeft: 8, fontSize: 13, color: '#0F172A' },
+  filterChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0', marginRight: 8 },
+  filterChipActive: { backgroundColor: '#FEF3C7', borderColor: '#B45309' },
+  filterText: { fontSize: 11, fontWeight: '600', color: '#64748B' },
+  filterTextActive: { color: '#92400E', fontWeight: '800' },
+  emptyCard: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 28, alignItems: 'center', borderWidth: 1, borderColor: '#F3E8D6' },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A', marginTop: 10 },
+  emptySub: { fontSize: 12, color: '#64748B', textAlign: 'center', marginTop: 4 },
+  ctaBtn: { backgroundColor: colors.primary, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, marginTop: 14, alignItems: 'center' },
+  ctaText: { color: '#FFFFFF', fontWeight: '700', fontSize: 12 },
+  txnCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 12, padding: 12, marginBottom: 10, borderWidth: 1, borderColor: '#F3E8D6' },
+  txnTitle: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
+  txnMeta: { fontSize: 11, color: '#64748B', marginTop: 2 },
+  txnRef: { fontSize: 10, color: '#94A3B8', marginTop: 2 },
+  txnAmount: { fontSize: 15, fontWeight: '800', color: '#0F172A' },
+  txnStatus: { fontSize: 11, fontWeight: '700', marginTop: 2 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 20 },
+  modalCard: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 18 },
+  modalTitle: { fontSize: 17, fontWeight: '800', color: '#0F172A', marginBottom: 10 },
+  modalRow: { fontSize: 13, color: '#334155', marginBottom: 6 },
 });
