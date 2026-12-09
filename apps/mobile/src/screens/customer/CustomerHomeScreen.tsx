@@ -49,6 +49,7 @@ interface CustomerHomeScreenProps {
   onNavigatePanditDetail: (pandit: PanditProfile) => void;
   onNavigateFindPandits?: () => void;
   onNavigateCategory: (categoryName: string) => void;
+  onBookSuggestedPuja?: (puja: any) => void;
   onNavigateStore: () => void;
   onNavigateCart: () => void;
   onNavigateExplore: () => void;
@@ -94,6 +95,7 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
   onNavigatePanditDetail,
   onNavigateFindPandits,
   onNavigateCategory,
+  onBookSuggestedPuja,
   onNavigateStore,
   onNavigateCart,
   onNavigateExplore,
@@ -1215,21 +1217,21 @@ export const CustomerHomeScreen: React.FC<CustomerHomeScreenProps> = ({
       <KundaliModal
         visible={showKundaliModal}
         onClose={() => setShowKundaliModal(false)}
-        onBookPuja={(puja?: any) => (puja?.id ? onSelectPuja(puja) : onNavigateCategory('Regular Puja'))}
+        onBookPuja={(puja?: any) => (puja?.id && onBookSuggestedPuja ? onBookSuggestedPuja(puja) : onNavigateCategory('Regular Puja'))}
       />
 
       {/* Daily Horoscope Modal */}
       <DailyHoroscopeModal
         visible={showDailyHoroscopeModal}
         onClose={() => setShowDailyHoroscopeModal(false)}
-        onBookPuja={(puja?: any) => (puja?.id ? onSelectPuja(puja) : onNavigateCategory('Regular Puja'))}
+        onBookPuja={(puja?: any) => (puja?.id && onBookSuggestedPuja ? onBookSuggestedPuja(puja) : onNavigateCategory('Regular Puja'))}
       />
 
       {/* Yearly Horoscope Modal */}
       <YearlyHoroscopeModal
         visible={showYearlyHoroscopeModal}
         onClose={() => setShowYearlyHoroscopeModal(false)}
-        onBookPuja={(puja?: any) => (puja?.id ? onSelectPuja(puja) : onNavigateCategory('Regular Puja'))}
+        onBookPuja={(puja?: any) => (puja?.id && onBookSuggestedPuja ? onBookSuggestedPuja(puja) : onNavigateCategory('Regular Puja'))}
       />
 
       {/* Review & Rating Modal */}
