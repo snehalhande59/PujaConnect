@@ -403,13 +403,30 @@ export default function AdminFeedManagementPage() {
                   />
                 </div>
                 <div className="md:col-span-2">
-                  <label className="text-xs font-semibold text-slate-600">Cover Image URL</label>
+                  <label className="text-xs font-semibold text-slate-600">Cover Image (Upload or URL)</label>
+                  <div className="flex flex-wrap items-center gap-2 mt-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => setForm((prev) => ({ ...prev, coverImage: String(reader.result || '') }));
+                        reader.readAsDataURL(file);
+                      }}
+                      className="text-xs"
+                    />
+                  </div>
                   <input
                     value={form.coverImage}
                     onChange={(e) => setForm({ ...form, coverImage: e.target.value })}
-                    placeholder="https://..."
+                    placeholder="Or paste image URL (https://...)"
                     className="w-full border rounded-lg px-3 py-2 text-sm mt-1"
                   />
+                  {form.coverImage ? (
+                    <img src={form.coverImage} alt="Preview" className="mt-2 h-24 w-40 object-cover rounded-lg border" />
+                  ) : null}
                 </div>
                 <div className="md:col-span-2">
                   <label className="text-xs font-semibold text-slate-600">Short Description *</label>

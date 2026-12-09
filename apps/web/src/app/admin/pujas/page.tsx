@@ -590,7 +590,19 @@ export default function AdminPujasPage() {
                   />
                 </div>
                 <div className="md:col-span-2">
-                  <label className="block text-xs font-semibold text-stone-600 mb-1">Puja Image URL</label>
+                  <label className="block text-xs font-semibold text-stone-600 mb-1">Puja Image (Upload or URL)</label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => setEditForm((prev) => ({ ...prev, imageUrl: String(reader.result || '') }));
+                      reader.readAsDataURL(file);
+                    }}
+                    className="text-xs mb-1.5"
+                  />
                   <input
                     type="text"
                     value={editForm.imageUrl}

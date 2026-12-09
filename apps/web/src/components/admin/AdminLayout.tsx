@@ -74,6 +74,7 @@ const navSections: NavSection[] = [
       { name: 'Pandits', href: '/admin/pandits', icon: ShieldCheck, showBadge: true },
       { name: 'Bookings', href: '/admin/bookings', icon: Calendar },
       { name: 'Puja Management', href: '/admin/pujas', icon: Flame },
+      { name: 'Feed Management', href: '/admin/feed', icon: Sparkles },
       { name: 'Astrology / Horoscope', href: '/admin/horoscope', icon: Sparkles },
       { name: 'Puja Kits', href: '/admin/pujas?view=kits', icon: Package },
       { name: 'Gemstone Management', href: '/admin/gemstones', icon: Gem },
@@ -87,7 +88,6 @@ const navSections: NavSection[] = [
     title: 'ENGAGEMENT',
     items: [
       { name: 'Coupons', href: '/admin/coupons', icon: Tag },
-      { name: 'Feed Management', href: '/admin/feed', icon: Sparkles },
       { name: 'Reviews & Ratings', href: '/admin/reviews', icon: Star },
       { name: 'Notifications', href: '/admin/notifications', icon: Bell, showBadge: true },
       { name: 'Support Tickets', href: '/admin/support', icon: LifeBuoy },
