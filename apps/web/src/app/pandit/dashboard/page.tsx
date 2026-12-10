@@ -54,13 +54,18 @@ export default function PanditDashboardPage() {
         router.push('/pandit/login');
         return;
       }
-      const [ov, bk, rv, nt, ps] = await Promise.all([
+      const [ovRaw, bkRaw, rvRaw, ntRaw, psRaw] = await Promise.all([
         ovRes.json(),
         bkRes.json(),
         rvRes.json(),
         ntRes.json(),
         psRes.json(),
       ]);
+      const ov = ovRaw?.data ?? ovRaw;
+      const bk = bkRaw?.data ?? bkRaw;
+      const rv = rvRaw?.data ?? rvRaw;
+      const nt = ntRaw?.data ?? ntRaw;
+      const ps = psRaw?.data ?? psRaw;
       setOverview(ov);
       setBookings(Array.isArray(bk?.items) ? bk.items : []);
       setReviews(Array.isArray(rv?.items) ? rv.items : []);
@@ -93,8 +98,8 @@ export default function PanditDashboardPage() {
     const res = await fetch(`${API_BASE}/pandit-dashboard/bookings/${bookingId}/chat`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    const data = await res.json();
-    setChatState(data);
+    const raw = await res.json();
+    setChatState(raw?.data ?? raw);
   };
 
   const sendChat = async () => {

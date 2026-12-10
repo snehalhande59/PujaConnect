@@ -22,9 +22,10 @@ export default function PanditLoginPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-      const data = await res.json();
+      const raw = await res.json();
+      const data = raw?.data || raw;
       if (!res.ok || !data?.token) {
-        throw new Error(data?.message || 'Invalid Pandit credentials');
+        throw new Error(raw?.message || data?.message || 'Invalid Pandit credentials');
       }
       localStorage.setItem('pandit_token', data.token);
       localStorage.setItem('pandit_user', JSON.stringify(data.user || {}));
