@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { saveClientSession } from '@/lib/auth';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'https://pujaconnect-api-he9b.onrender.com/api/v1';
 
@@ -29,6 +30,9 @@ export default function PanditLoginPage() {
       }
       localStorage.setItem('pandit_token', data.token);
       localStorage.setItem('pandit_user', JSON.stringify(data.user || {}));
+      if (data.user) {
+        saveClientSession(data.token, data.user);
+      }
       router.push('/pandit/dashboard');
     } catch (err: any) {
       setError(err?.message || 'Login failed');

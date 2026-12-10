@@ -112,11 +112,17 @@ export class PanditDashboardService {
       averageRating: 4.8,
     };
 
-    const notifications = await this.prisma.notification.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      take: 5,
-    });
+    const [notifications, totalPandits, activePandits, pendingVerification, inactivePandits] = await Promise.all([
+      this.prisma.notification.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
+      this.prisma.panditProfile.count({ where: { user: { isDeleted: false } } }),
+      this.prisma.panditProfile.count({ where: { user: { isDeleted: false, isActive: true } } }),
+      this.prisma.panditProfile.count({ where: { verificationStatus: 'PENDING', user: { isDeleted: false } } }),
+      this.prisma.panditProfile.count({ where: { user: { isDeleted: false, isActive: false } } }),
+    ]);
 
     const canManage = await this.isAuthorizedPanditManager(userId);
     return {
@@ -125,10 +131,23 @@ export class PanditDashboardService {
         userId: profile.userId,
         fullName: profile.fullName,
         city: profile.city,
+        state: profile.state,
+        experienceYears: profile.experienceYears,
+        languages: profile.languages,
+        specializations: profile.specializations,
+        serviceAreas: profile.serviceAreas,
+        bio: profile.bio,
         verificationStatus: profile.verificationStatus,
+        isAvailable: profile.isAvailable,
         canManagePandits: canManage,
       },
-      counts,
+      counts: {
+        ...counts,
+        totalPandits: canManage ? totalPandits : 1,
+        activePandits: canManage ? activePandits : 1,
+        pendingVerification: canManage ? pendingVerification : 0,
+        inactivePandits: canManage ? inactivePandits : 0,
+      },
       todaySchedule: bookings
         .filter((b) => b.createdAt && new Date(b.createdAt).toISOString().slice(0, 10) === todayStr)
         .map((b) => this.sanitizeBookingForPandit(b)),
@@ -353,6 +372,8 @@ export class PanditDashboardService {
       specialization?: string;
       verificationStatus?: string;
       isActive?: string;
+      sortBy?: string;
+      sortOrder?: 'asc' | 'desc';
       page?: number;
       limit?: number;
     },
@@ -388,6 +409,11 @@ export class PanditDashboardService {
       ];
     }
 
+    const orderField = ['fullName', 'experienceYears', 'city', 'createdAt'].includes(query.sortBy || '')
+      ? (query.sortBy as string)
+      : 'createdAt';
+    const orderDir = query.sortOrder === 'asc' ? 'asc' : 'desc';
+
     const [total, rows] = await Promise.all([
       this.prisma.panditProfile.count({ where }),
       this.prisma.panditProfile.findMany({
@@ -396,7 +422,7 @@ export class PanditDashboardService {
           user: { select: { id: true, email: true, phoneNumber: true, isActive: true, createdAt: true } },
           _count: { select: { bookings: true, reviewsReceived: true } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: { [orderField]: orderDir },
         skip: (page - 1) * limit,
         take: limit,
       }),
