@@ -29,6 +29,8 @@ export default function PanditDashboardPage() {
   const [chatInput, setChatInput] = useState('');
   const [reviews, setReviews] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notifOpen, setNotifOpen] = useState(false);
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -70,15 +72,84 @@ export default function PanditDashboardPage() {
       setBookings(Array.isArray(bk?.items) ? bk.items : []);
       setReviews(Array.isArray(rv?.items) ? rv.items : []);
       setNotifications(Array.isArray(nt?.items) ? nt.items : []);
+      setUnreadCount(Number(nt?.unreadCount ?? 0));
       setPosts(Array.isArray(ps?.items) ? ps.items : []);
     } finally {
       setLoading(false);
     }
   }, [router]);
 
+  const pollLiveUpdates = useCallback(async () => {
+    const token = getToken();
+    if (!token) return;
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const [ntRes, bkRes] = await Promise.all([
+        fetch(`${API_BASE}/pandit-dashboard/notifications`, { headers }),
+        fetch(`${API_BASE}/pandit-dashboard/bookings`, { headers }),
+      ]);
+      if (ntRes.ok) {
+        const ntRaw = await ntRes.json();
+        const nt = ntRaw?.data ?? ntRaw;
+        setNotifications(Array.isArray(nt?.items) ? nt.items : []);
+        setUnreadCount(Number(nt?.unreadCount ?? 0));
+      }
+      if (bkRes.ok) {
+        const bkRaw = await bkRes.json();
+        const bk = bkRaw?.data ?? bkRaw;
+        setBookings(Array.isArray(bk?.items) ? bk.items : []);
+      }
+    } catch {}
+  }, []);
+
   useEffect(() => {
     loadData();
-  }, [loadData]);
+    const timer = setInterval(pollLiveUpdates, 5000);
+    return () => clearInterval(timer);
+  }, [loadData, pollLiveUpdates]);
+
+  const markNotifRead = async (id: string) => {
+    const token = getToken();
+    await fetch(`${API_BASE}/pandit-dashboard/notifications/${id}/read`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    await pollLiveUpdates();
+  };
+
+  const markAllNotifsRead = async () => {
+    const token = getToken();
+    await fetch(`${API_BASE}/pandit-dashboard/notifications/read-all`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    await pollLiveUpdates();
+  };
+
+  const openNotificationTarget = async (n: any) => {
+    if (!n.isRead) await markNotifRead(n.id);
+    setNotifOpen(false);
+    const match = String(n.link || '').match(/bookingId=([^&]+)/);
+    if (match?.[1]) {
+      const bookingId = match[1];
+      const existing = bookings.find((b) => b.id === bookingId);
+      if (existing) {
+        setSelectedBooking(existing);
+        openChat(existing.id);
+        return;
+      }
+      const token = getToken();
+      const res = await fetch(`${API_BASE}/pandit-dashboard/bookings/${bookingId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const raw = await res.json();
+        const b = raw?.data ?? raw;
+        setSelectedBooking(b);
+        openChat(b.id);
+      }
+    }
+  };
 
   const updateStatus = async (bookingId: string, status: string) => {
     const token = getToken();
@@ -182,6 +253,60 @@ export default function PanditDashboardPage() {
 
       {/* Main Content */}
       <main className="flex-1 p-4 md:p-8 overflow-y-auto">
+        {/* Top Bar with Live Notification Bell */}
+        <div className="flex justify-between items-center mb-6 relative">
+          <div>
+            <p className="text-xs text-amber-700 font-medium">Namaste, {overview?.pandit?.fullName || 'Panditji'}</p>
+          </div>
+          <div className="relative">
+            <button
+              onClick={() => setNotifOpen(!notifOpen)}
+              className="relative px-3 py-2 rounded-xl bg-white border border-amber-200 text-amber-950 text-xs font-semibold flex items-center gap-2 hover:bg-amber-50"
+            >
+              <span>🔔 Notifications</span>
+              {unreadCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+            {notifOpen && (
+              <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-lg border border-amber-200 p-3 z-40">
+                <div className="flex justify-between items-center pb-2 mb-2 border-b border-amber-100">
+                  <span className="text-xs font-bold text-amber-950">Live Notifications ({unreadCount})</span>
+                  {unreadCount > 0 && (
+                    <button onClick={markAllNotifsRead} className="text-[11px] font-semibold text-amber-800 underline">
+                      Mark all read
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-72 overflow-y-auto space-y-2">
+                  {notifications.length === 0 ? (
+                    <p className="text-xs text-gray-500 py-3 text-center">No notifications yet.</p>
+                  ) : (
+                    notifications.slice(0, 10).map((n) => (
+                      <div
+                        key={n.id}
+                        onClick={() => openNotificationTarget(n)}
+                        className={`p-2.5 rounded-xl cursor-pointer border text-xs ${
+                          n.isRead ? 'bg-white border-amber-50' : 'bg-amber-50 border-amber-300'
+                        }`}
+                      >
+                        <div className="flex justify-between items-center">
+                          <span className="font-bold text-amber-950">{n.title}</span>
+                          {!n.isRead && <span className="w-2 h-2 rounded-full bg-red-600" />}
+                        </div>
+                        <p className="text-gray-700 mt-1">{n.message}</p>
+                        <p className="text-[10px] text-gray-400 mt-1">{String(n.createdAt).slice(0, 16).replace('T', ' ')}</p>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
         {loading ? (
           <p className="text-sm text-amber-800">Loading Pandit Dashboard...</p>
         ) : (
@@ -281,15 +406,34 @@ export default function PanditDashboardPage() {
 
             {activeTab === 'notifications' && (
               <div className="bg-white rounded-2xl border border-amber-200 p-6">
-                <h2 className="text-lg font-bold text-amber-950 mb-4">Notifications</h2>
+                <div className="flex justify-between items-center mb-4">
+                  <h2 className="text-lg font-bold text-amber-950">Notifications ({unreadCount} unread)</h2>
+                  {unreadCount > 0 && (
+                    <button
+                      onClick={markAllNotifsRead}
+                      className="px-3 py-1.5 rounded-lg bg-amber-900 text-white text-xs font-semibold"
+                    >
+                      Mark All as Read
+                    </button>
+                  )}
+                </div>
                 {notifications.length === 0 ? (
                   <p className="text-sm text-gray-500">No notifications yet.</p>
                 ) : (
                   <div className="space-y-2">
                     {notifications.map((n) => (
-                      <div key={n.id} className="p-3 rounded-xl border border-amber-100">
-                        <p className="font-semibold text-sm text-amber-950">{n.title}</p>
-                        <p className="text-xs text-gray-600">{n.body}</p>
+                      <div
+                        key={n.id}
+                        onClick={() => openNotificationTarget(n)}
+                        className={`p-3 rounded-xl border cursor-pointer ${
+                          n.isRead ? 'bg-white border-amber-100' : 'bg-amber-50 border-amber-300'
+                        }`}
+                      >
+                        <div className="flex justify-between items-center">
+                          <p className="font-semibold text-sm text-amber-950">{n.title}</p>
+                          <span className="text-[11px] text-gray-400">{String(n.createdAt).slice(0, 16).replace('T', ' ')}</span>
+                        </div>
+                        <p className="text-xs text-gray-700 mt-1">{n.message}</p>
                       </div>
                     ))}
                   </div>

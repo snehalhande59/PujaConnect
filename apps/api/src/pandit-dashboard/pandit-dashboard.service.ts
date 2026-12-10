@@ -42,8 +42,8 @@ export class PanditDashboardService {
       id: b.id,
       bookingNumber: b.bookingNumber,
       status: b.status,
-      bookingDate: b.bookingDate,
-      timeSlot: b.timeSlot,
+      bookingDate: b.pujaDate || b.createdAt,
+      timeSlot: b.pujaTimeSlot || 'Morning',
       specialInstructions: b.specialInstructions || '',
       puja: b.puja
         ? {
@@ -276,12 +276,33 @@ export class PanditDashboardService {
   }
 
   async getNotifications(userId: string) {
-    const items = await this.prisma.notification.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      take: 30,
+    const [unreadCount, items] = await Promise.all([
+      this.prisma.notification.count({ where: { userId, isRead: false } }),
+      this.prisma.notification.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: 40,
+      }),
+    ]);
+    return { unreadCount, items };
+  }
+
+  async markNotificationRead(userId: string, id: string) {
+    const notif = await this.prisma.notification.findUnique({ where: { id } });
+    if (!notif || notif.userId !== userId) {
+      throw new ForbiddenException('Notification not found or access denied');
+    }
+    return this.prisma.notification.update({
+      where: { id },
+      data: { isRead: true },
     });
-    return { items };
+  }
+
+  async markAllNotificationsRead(userId: string) {
+    return this.prisma.notification.updateMany({
+      where: { userId, isRead: false },
+      data: { isRead: true },
+    });
   }
 
   async getMyPosts(userId: string) {

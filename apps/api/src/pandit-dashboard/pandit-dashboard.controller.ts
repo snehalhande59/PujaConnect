@@ -67,6 +67,20 @@ export class PanditDashboardController {
 
   @UseGuards(RolesGuard)
   @Roles('PANDIT')
+  @Patch('notifications/:id/read')
+  markNotificationRead(@Req() req: any, @Param('id') id: string) {
+    return this.service.markNotificationRead(req.user.userId, id);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles('PANDIT')
+  @Patch('notifications/read-all')
+  markAllNotificationsRead(@Req() req: any) {
+    return this.service.markAllNotificationsRead(req.user.userId);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles('PANDIT')
   @Get('posts')
   getMyPosts(@Req() req: any) {
     return this.service.getMyPosts(req.user.userId);

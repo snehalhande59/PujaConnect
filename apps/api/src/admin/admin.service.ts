@@ -1554,6 +1554,36 @@ export class AdminService {
       this.logger.warn(`Notice: BookingStatusHistory table not available or error recording reassignment: ${e?.message || e}`);
     }
 
+    // Notify the newly assigned Pandit (strictly targeted to newPandit.userId)
+    try {
+      const dateStr = updatedBooking.pujaDate
+        ? new Date(updatedBooking.pujaDate).toISOString().slice(0, 10)
+        : '';
+      await this.prisma.notification.create({
+        data: {
+          userId: newPandit.userId,
+          title: 'New Puja Booking Assigned',
+          message: `Admin assigned ${updatedBooking.puja?.title || 'Vedic Puja'} (Booking #${updatedBooking.bookingNumber || updatedBooking.id.slice(0, 8)}) • Date: ${dateStr} • Time: ${updatedBooking.pujaTimeSlot || ''} • Location: ${updatedBooking.city || ''}`,
+          type: 'BOOKING',
+          link: `/pandit/dashboard?bookingId=${updatedBooking.id}`,
+        },
+      });
+
+      if (booking.panditProfile?.userId && booking.panditProfile.userId !== newPandit.userId) {
+        await this.prisma.notification.create({
+          data: {
+            userId: booking.panditProfile.userId,
+            title: 'Booking Reassigned',
+            message: `Booking #${updatedBooking.bookingNumber || updatedBooking.id.slice(0, 8)} (${updatedBooking.puja?.title || 'Puja'}) has been reassigned by Admin.`,
+            type: 'BOOKING',
+            link: `/pandit/dashboard`,
+          },
+        });
+      }
+    } catch (notifErr: any) {
+      this.logger.warn(`Could not create Pandit assignment notification: ${notifErr?.message}`);
+    }
+
     return updatedBooking;
   }
 
