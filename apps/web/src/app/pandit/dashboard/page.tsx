@@ -27,6 +27,7 @@ export default function PanditDashboardPage() {
   const [panditUser, setPanditUser] = useState<AuthUser | null>(null);
   const [profile, setProfile] = useState<any>(null);
   const [dashboardData, setDashboardData] = useState<any>(null);
+  const [notifications, setNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -46,13 +47,20 @@ export default function PanditDashboardPage() {
         fetch(`${API_BASE_URL}/pandits/me/dashboard`, {
           headers: { Authorization: `Bearer ${token}` },
         }).then((res) => (res.ok ? res.json() : null)),
+        fetch(`${API_BASE_URL}/notifications`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }).then((res) => (res.ok ? res.json() : null)),
       ])
-        .then(([profileRes, dashRes]) => {
+        .then(([profileRes, dashRes, notifRes]) => {
           if (profileRes) {
             setProfile(profileRes.data?.data || profileRes.data);
           }
           if (dashRes) {
             setDashboardData(dashRes.data?.data || dashRes.data);
+          }
+          if (notifRes) {
+            const list = notifRes.data?.items || notifRes.data || notifRes.items || (Array.isArray(notifRes) ? notifRes : []);
+            setNotifications(Array.isArray(list) ? list : []);
           }
         })
         .catch(console.error)
@@ -198,6 +206,35 @@ export default function PanditDashboardPage() {
               {dashboardData?.stats?.totalAssigned || 0} Total
             </p>
           </div>
+        </div>
+
+        {/* Live Pandit Notifications (Sent when a customer selects this Pandit; payments go to Admin) */}
+        <div className="bg-white rounded-2xl p-6 sm:p-7 border border-beige shadow-sacred space-y-3">
+          <div className="flex items-center justify-between border-b border-beige/60 pb-3">
+            <h3 className="text-base font-heading font-bold text-brown">
+              Live Booking & Consultation Notifications ({notifications.length})
+            </h3>
+            <span className="text-xs text-emerald-700 font-semibold">Payments Managed by Admin</span>
+          </div>
+          {notifications.length === 0 ? (
+            <p className="text-xs text-brown/60 py-2">
+              No new notifications yet. When a customer selects you for a Puja, it will appear here immediately.
+            </p>
+          ) : (
+            <div className="space-y-2 max-h-64 overflow-y-auto">
+              {notifications.slice(0, 10).map((n: any) => (
+                <div key={n.id} className="p-3 rounded-xl border border-beige bg-ivory/60 flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold text-brown">{n.title || 'New Booking Notification'}</p>
+                    <p className="text-xs text-brown/75 mt-0.5">{n.message || n.body}</p>
+                  </div>
+                  <span className="text-[10px] text-brown/50 whitespace-nowrap">
+                    {n.createdAt ? new Date(n.createdAt).toLocaleDateString() : ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Pending Requests Block */}
