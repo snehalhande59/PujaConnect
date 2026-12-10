@@ -397,22 +397,6 @@ export class AdminService {
       }
     }
 
-    // Personal notification to the newly created Pandit
-    try {
-      await this.prisma.notification.create({
-        data: {
-          userId: pandit.userId,
-          title: 'Welcome to DevSutra!',
-          message:
-            pandit.verificationStatus === VerificationStatus.VERIFIED
-              ? 'Your DevSutra Pandit account has been created and verified by Admin.'
-              : 'Your DevSutra Pandit account has been created. Your account is pending Admin verification.',
-          type: 'SYSTEM',
-          link: '/pandit/dashboard',
-        },
-      });
-    } catch {}
-
     return pandit;
   }
 
@@ -505,19 +489,6 @@ export class AdminService {
         }).catch(() => {});
       }
     }
-
-    // Personal notification to the affected Pandit
-    try {
-      await this.prisma.notification.create({
-        data: {
-          userId: pandit.userId,
-          title: 'Profile Updated',
-          message: 'Your DevSutra Pandit profile has been updated by Admin.',
-          type: 'SYSTEM',
-          link: '/pandit/dashboard',
-        },
-      });
-    } catch {}
 
     return updated;
   }
