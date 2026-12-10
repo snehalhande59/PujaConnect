@@ -769,6 +769,22 @@ export default function AdminPanditsPage() {
                             </button>
 
                             <button
+                              onClick={async () => {
+                                const token = localStorage.getItem('admin_token') || '';
+                                await fetch(`${API_BASE_URL}/pandit-dashboard/pandits/${p.id}/manager-permission`, {
+                                  method: 'PATCH',
+                                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                                  body: JSON.stringify({ allow: true }),
+                                });
+                                setBannerMessage({ type: 'success', text: `Granted Pandit Manager permission to ${p.fullName}.` });
+                              }}
+                              className="px-2 py-1 bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 rounded-lg text-[10px] font-bold transition cursor-pointer"
+                              title="Grant Pandit Manager Permission"
+                            >
+                              Manager+
+                            </button>
+
+                            <button
                               onClick={() => handleViewBookings(p)}
                               className="p-1.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg transition"
                               title="View Pandit Bookings"
