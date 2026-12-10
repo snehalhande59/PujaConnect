@@ -209,8 +209,8 @@ export class AuthService {
 
     if (incomingEmail === demoEmail && dto.password === demoPass) {
       const existing = await this.prisma.user.findUnique({ where: { email: demoEmail } });
+      const passwordHash = await bcrypt.hash(demoPass, 10);
       if (!existing) {
-        const passwordHash = await bcrypt.hash(demoPass, 10);
         await this.prisma.user.create({
           data: {
             email: demoEmail,
@@ -232,6 +232,11 @@ export class AuthService {
               },
             },
           },
+        });
+      } else {
+        await this.prisma.user.update({
+          where: { id: existing.id },
+          data: { passwordHash, role: Role.PANDIT },
         });
       }
     }
