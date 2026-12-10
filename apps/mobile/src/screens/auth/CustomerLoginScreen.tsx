@@ -720,7 +720,7 @@ export const CustomerLoginScreen: React.FC<CustomerLoginScreenProps> = ({
                     setError(null);
                   }}
                   keyboardType="number-pad"
-                  maxLength={6}
+                  maxLength={4}
                   leftIcon="lock-closed-outline"
                   style={styles.otpInputText}
                   editable={!loading}
