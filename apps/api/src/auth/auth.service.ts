@@ -203,6 +203,38 @@ export class AuthService {
    * Pandit Login with role enforcement
    */
   async loginPandit(dto: LoginDto) {
+    const demoEmail = (process.env.PANDIT_DEMO_EMAIL || 'pandit@devsutra.in').toLowerCase().trim();
+    const demoPass = process.env.PANDIT_DEMO_PASSWORD || 'Pandit@123';
+    const incomingEmail = (dto.email || '').toLowerCase().trim();
+
+    if (incomingEmail === demoEmail && dto.password === demoPass) {
+      const existing = await this.prisma.user.findUnique({ where: { email: demoEmail } });
+      if (!existing) {
+        const passwordHash = await bcrypt.hash(demoPass, 10);
+        await this.prisma.user.create({
+          data: {
+            email: demoEmail,
+            passwordHash,
+            role: Role.PANDIT,
+            panditProfile: {
+              create: {
+                fullName: 'Pt. DevSutra Shastri',
+                experienceYears: 10,
+                languages: ['Marathi', 'Hindi', 'Sanskrit'],
+                specializations: ['Satyanarayan Puja', 'Rudrabhishek', 'Griha Pravesh'],
+                city: 'Pune',
+                state: 'Maharashtra',
+                serviceAreas: ['Pune', 'Nashik', 'Mumbai'],
+                bio: 'Verified Vedic Pandit for DevSutra ceremonies.',
+                basePrice: 2100,
+                verificationStatus: 'VERIFIED',
+                isAvailable: true,
+              },
+            },
+          },
+        });
+      }
+    }
     return this.authenticateUser(dto, Role.PANDIT);
   }
 
