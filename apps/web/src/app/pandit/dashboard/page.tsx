@@ -1,281 +1,414 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import Link from 'next/link';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import Navbar from '@/components/navbar/Navbar';
-import Footer from '@/components/layout/Footer';
-import {
-  Calendar,
-  IndianRupee,
-  ShieldCheck,
-  Star,
-  Clock,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
-  Loader2,
-  FileText,
-  ArrowRight,
-} from 'lucide-react';
-import { getSavedUserProfile, getClientToken, AuthUser } from '@/lib/auth';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://pujaconnect-api-he9b.onrender.com/api/v1';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
+
+const SIDEBAR_ITEMS = [
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'bookings', label: 'Assigned Bookings' },
+  { id: 'calendar', label: 'Booking Calendar' },
+  { id: 'communication', label: 'Customer Communication' },
+  { id: 'posts', label: 'My Posts' },
+  { id: 'reviews', label: 'Reviews & Ratings' },
+  { id: 'notifications', label: 'Notifications' },
+  { id: 'profile', label: 'My Profile' },
+  { id: 'support', label: 'Help & Support' },
+  { id: 'settings', label: 'Settings' },
+];
 
 export default function PanditDashboardPage() {
   const router = useRouter();
-  const [panditUser, setPanditUser] = useState<AuthUser | null>(null);
-  const [profile, setProfile] = useState<any>(null);
-  const [dashboardData, setDashboardData] = useState<any>(null);
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [overview, setOverview] = useState<any>(null);
+  const [bookings, setBookings] = useState<any[]>([]);
+  const [selectedBooking, setSelectedBooking] = useState<any>(null);
+  const [chatState, setChatState] = useState<any>(null);
+  const [chatInput, setChatInput] = useState('');
+  const [reviews, setReviews] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
+  const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const user = getSavedUserProfile();
-    if (!user || user.role !== 'PANDIT') {
+  const getToken = () => (typeof window !== 'undefined' ? localStorage.getItem('pandit_token') || '' : '');
+
+  const loadData = useCallback(async () => {
+    const token = getToken();
+    if (!token) {
       router.push('/pandit/login');
       return;
     }
-    setPanditUser(user);
-
-    const token = getClientToken();
-    if (token) {
-      Promise.all([
-        fetch(`${API_BASE_URL}/pandits/me/profile`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }).then((res) => (res.ok ? res.json() : null)),
-        fetch(`${API_BASE_URL}/pandits/me/dashboard`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }).then((res) => (res.ok ? res.json() : null)),
-        fetch(`${API_BASE_URL}/notifications`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }).then((res) => (res.ok ? res.json() : null)),
-      ])
-        .then(([profileRes, dashRes, notifRes]) => {
-          if (profileRes) {
-            setProfile(profileRes.data?.data || profileRes.data);
-          }
-          if (dashRes) {
-            setDashboardData(dashRes.data?.data || dashRes.data);
-          }
-          if (notifRes) {
-            const list = notifRes.data?.items || notifRes.data || notifRes.items || (Array.isArray(notifRes) ? notifRes : []);
-            setNotifications(Array.isArray(list) ? list : []);
-          }
-        })
-        .catch(console.error)
-        .finally(() => setLoading(false));
-    } else {
+    try {
+      setLoading(true);
+      const headers = { Authorization: `Bearer ${token}` };
+      const [ovRes, bkRes, rvRes, ntRes, psRes] = await Promise.all([
+        fetch(`${API_BASE}/pandit-dashboard/overview`, { headers }),
+        fetch(`${API_BASE}/pandit-dashboard/bookings`, { headers }),
+        fetch(`${API_BASE}/pandit-dashboard/reviews`, { headers }),
+        fetch(`${API_BASE}/pandit-dashboard/notifications`, { headers }),
+        fetch(`${API_BASE}/pandit-dashboard/posts`, { headers }),
+      ]);
+      if (ovRes.status === 401 || ovRes.status === 403) {
+        router.push('/pandit/login');
+        return;
+      }
+      const [ov, bk, rv, nt, ps] = await Promise.all([
+        ovRes.json(),
+        bkRes.json(),
+        rvRes.json(),
+        ntRes.json(),
+        psRes.json(),
+      ]);
+      setOverview(ov);
+      setBookings(Array.isArray(bk?.items) ? bk.items : []);
+      setReviews(Array.isArray(rv?.items) ? rv.items : []);
+      setNotifications(Array.isArray(nt?.items) ? nt.items : []);
+      setPosts(Array.isArray(ps?.items) ? ps.items : []);
+    } finally {
       setLoading(false);
     }
   }, [router]);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-ivory">
-        <Loader2 className="w-8 h-8 text-maroon animate-spin" />
-      </div>
-    );
-  }
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
-  const verificationStatus = profile?.verificationStatus || 'PENDING';
-  const fullName = profile?.fullName || panditUser?.firstName || 'Vedic Pandit';
-  const city = profile?.city || 'India';
-  const experience = profile?.experienceYears || 5;
+  const updateStatus = async (bookingId: string, status: string) => {
+    const token = getToken();
+    await fetch(`${API_BASE}/pandit-dashboard/bookings/${bookingId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ status }),
+    });
+    await loadData();
+    if (selectedBooking?.id === bookingId) {
+      setSelectedBooking((prev: any) => (prev ? { ...prev, status } : null));
+    }
+  };
+
+  const openChat = async (bookingId: string) => {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/pandit-dashboard/bookings/${bookingId}/chat`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json();
+    setChatState(data);
+  };
+
+  const sendChat = async () => {
+    if (!selectedBooking?.id || !chatInput.trim()) return;
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/pandit-dashboard/bookings/${selectedBooking.id}/chat/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ message: chatInput.trim() }),
+    });
+    if (res.ok) {
+      setChatInput('');
+      await openChat(selectedBooking.id);
+    } else {
+      await openChat(selectedBooking.id);
+    }
+  };
+
+  useEffect(() => {
+    if (!chatState || chatState.expired || !selectedBooking?.id) return;
+    const timer = setInterval(() => {
+      openChat(selectedBooking.id);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [chatState, selectedBooking?.id]);
+
+  const counts = overview?.counts || {};
 
   return (
-    <div className="min-h-screen flex flex-col bg-ivory text-brown">
-      <Navbar />
-
-      {/* Top Banner Header */}
-      <div className="bg-maroon-800 text-ivory py-10 border-b border-gold/40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 font-sans">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-gold-300 uppercase tracking-wider">
-                DevSutra Pandit Portal
-              </span>
-              <span
-                className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
-                  verificationStatus === 'VERIFIED'
-                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
-                    : verificationStatus === 'PENDING'
-                    ? 'bg-amber-500/20 text-amber-200 border-amber-400/40'
-                    : 'bg-rose-500/20 text-rose-200 border-rose-400/40'
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                {verificationStatus === 'VERIFIED'
-                  ? 'Verified Shastri'
-                  : verificationStatus === 'PENDING'
-                  ? 'Verification Pending'
-                  : 'Action Required'}
-              </span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-heading font-bold mt-1 text-ivory">
-              {fullName}
-            </h1>
-            <p className="text-xs text-beige/80 mt-1">
-              {city} • {experience}+ Years Vedic Experience
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Link
-              href="/pandit/verification"
-              className="px-4 py-2.5 bg-gold/20 hover:bg-gold/30 text-gold-200 text-xs font-semibold rounded-xl border border-gold/40 transition flex items-center gap-1.5"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Documents & Accreditation</span>
-            </Link>
-            <Link
-              href="/pandit/availability"
-              className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-ivory text-xs font-semibold rounded-xl border border-white/20 transition"
-            >
-              Update Availability
-            </Link>
-          </div>
-        </div>
+    <div className="min-h-screen bg-[#FDF8F2] flex flex-col md:flex-row">
+      {/* Mobile Header */}
+      <div className="md:hidden bg-white border-b border-amber-200 px-4 py-3 flex justify-between items-center">
+        <span className="font-bold text-amber-950">DevSutra Pandit</span>
+        <button
+          onClick={() => setSidebarOpen(!sidebarOpen)}
+          className="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-900 text-xs font-semibold"
+        >
+          Menu
+        </button>
       </div>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex-1 w-full space-y-8 font-sans">
-        {/* Verification Status Alert Banner */}
-        {verificationStatus !== 'VERIFIED' && (
-          <div
-            className={`p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sacred ${
-              verificationStatus === 'REJECTED'
-                ? 'bg-rose-50 border-rose-300 text-rose-950'
-                : 'bg-amber-50 border-amber-300 text-amber-950'
-            }`}
-          >
-            <div className="flex items-start gap-3">
-              <AlertCircle
-                className={`w-5 h-5 shrink-0 mt-0.5 ${
-                  verificationStatus === 'REJECTED' ? 'text-rose-600' : 'text-amber-600'
-                }`}
-              />
-              <div className="space-y-1 text-xs">
-                <h3 className="font-heading font-bold text-sm">
-                  {verificationStatus === 'REJECTED'
-                    ? 'Action Required: Verification Not Approved'
-                    : 'Account Verification In Progress'}
-                </h3>
-                <p>
-                  {verificationStatus === 'REJECTED'
-                    ? `Reason: "${profile?.rejectionReason || 'Please review your uploaded documents.'}" Please update your documents to resubmit for review.`
-                    : 'Your Pandit credentials and identity documents are being reviewed by the DevSutra admin team. Public booking requests will be activated once approved.'}
-                </p>
-              </div>
-            </div>
-
-            <Link
-              href="/pandit/verification"
-              className="px-4 py-2 bg-maroon hover:bg-maroon-800 text-ivory text-xs font-bold rounded-xl shadow-sacred transition flex items-center gap-1.5 shrink-0 self-start sm:self-center"
+      {/* Sidebar */}
+      <aside
+        className={`${
+          sidebarOpen ? 'block' : 'hidden'
+        } md:block w-full md:w-64 bg-white border-r border-amber-200 p-4 flex-shrink-0`}
+      >
+        <div className="mb-6 hidden md:block">
+          <h2 className="text-lg font-bold text-amber-950">DevSutra Pandit</h2>
+          <p className="text-xs text-amber-700">{overview?.pandit?.fullName || 'Verified Pandit'}</p>
+        </div>
+        <nav className="space-y-1">
+          {SIDEBAR_ITEMS.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => {
+                setActiveTab(item.id);
+                setSidebarOpen(false);
+              }}
+              className={`w-full text-left px-3 py-2.5 rounded-xl text-sm font-medium transition ${
+                activeTab === item.id
+                  ? 'bg-amber-900 text-white'
+                  : 'text-amber-950 hover:bg-amber-50'
+              }`}
             >
-              <span>{verificationStatus === 'REJECTED' ? 'Review & Resubmit' : 'Manage Documents'}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-        )}
+              {item.label}
+            </button>
+          ))}
+        </nav>
+        <button
+          onClick={() => {
+            localStorage.removeItem('pandit_token');
+            router.push('/pandit/login');
+          }}
+          className="mt-6 w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-red-700 hover:bg-red-50"
+        >
+          Sign Out
+        </button>
+      </aside>
 
-        {/* Metric Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-          <div className="bg-white p-5 rounded-2xl border border-beige shadow-sacred">
-            <span className="text-xs text-brown/60 font-medium">Sacred Dakshina Settled</span>
-            <p className="text-2xl font-heading font-bold text-maroon mt-1">
-              ₹{(dashboardData?.stats?.totalEarnings || 0).toLocaleString()}
-            </p>
-          </div>
-          <div className="bg-white p-5 rounded-2xl border border-beige shadow-sacred">
-            <span className="text-xs text-brown/60 font-medium">New Booking Requests</span>
-            <p className="text-2xl font-heading font-bold text-gold-600 mt-1">
-              {verificationStatus === 'VERIFIED'
-                ? `${dashboardData?.stats?.pendingRequests || 0} Pending`
-                : 'Locked (Awaiting Approval)'}
-            </p>
-          </div>
-          <div className="bg-white p-5 rounded-2xl border border-beige shadow-sacred">
-            <span className="text-xs text-brown/60 font-medium">Upcoming Rituals</span>
-            <p className="text-2xl font-heading font-bold text-maroon mt-1">
-              {dashboardData?.stats?.upcomingPujas || 0} Confirmed
-            </p>
-          </div>
-          <div className="bg-white p-5 rounded-2xl border border-beige shadow-sacred">
-            <span className="text-xs text-brown/60 font-medium">Total Ceremonies Assigned</span>
-            <p className="text-2xl font-heading font-bold text-emerald-600 mt-1">
-              {dashboardData?.stats?.totalAssigned || 0} Total
-            </p>
-          </div>
-        </div>
-
-        {/* Live Pandit Notifications (Sent when a customer selects this Pandit; payments go to Admin) */}
-        <div className="bg-white rounded-2xl p-6 sm:p-7 border border-beige shadow-sacred space-y-3">
-          <div className="flex items-center justify-between border-b border-beige/60 pb-3">
-            <h3 className="text-base font-heading font-bold text-brown">
-              Live Booking & Consultation Notifications ({notifications.length})
-            </h3>
-            <span className="text-xs text-emerald-700 font-semibold">Payments Managed by Admin</span>
-          </div>
-          {notifications.length === 0 ? (
-            <p className="text-xs text-brown/60 py-2">
-              No new notifications yet. When a customer selects you for a Puja, it will appear here immediately.
-            </p>
-          ) : (
-            <div className="space-y-2 max-h-64 overflow-y-auto">
-              {notifications.slice(0, 10).map((n: any) => (
-                <div key={n.id} className="p-3 rounded-xl border border-beige bg-ivory/60 flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-bold text-brown">{n.title || 'New Booking Notification'}</p>
-                    <p className="text-xs text-brown/75 mt-0.5">{n.message || n.body}</p>
-                  </div>
-                  <span className="text-[10px] text-brown/50 whitespace-nowrap">
-                    {n.createdAt ? new Date(n.createdAt).toLocaleDateString() : ''}
-                  </span>
+      {/* Main Content */}
+      <main className="flex-1 p-4 md:p-8 overflow-y-auto">
+        {loading ? (
+          <p className="text-sm text-amber-800">Loading Pandit Dashboard...</p>
+        ) : (
+          <>
+            {activeTab === 'dashboard' && (
+              <div>
+                <h1 className="text-2xl font-bold text-amber-950 mb-4">Pandit Overview</h1>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                  {[
+                    { label: 'Total Assigned', val: counts.totalAssigned ?? 0 },
+                    { label: 'Pending Acceptance', val: counts.pendingAcceptance ?? 0 },
+                    { label: 'Upcoming Pujas', val: counts.upcoming ?? 0 },
+                    { label: "Today's Bookings", val: counts.today ?? 0 },
+                    { label: 'In Progress', val: counts.inProgress ?? 0 },
+                    { label: 'Completed Pujas', val: counts.completed ?? 0 },
+                    { label: 'Cancelled', val: counts.cancelled ?? 0 },
+                    { label: 'Average Rating', val: `${counts.averageRating ?? 4.8} ★` },
+                  ].map((c) => (
+                    <div key={c.label} className="bg-white rounded-xl p-4 border border-amber-200">
+                      <p className="text-xs text-amber-700 font-medium">{c.label}</p>
+                      <p className="text-2xl font-bold text-amber-950 mt-1">{c.val}</p>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Pending Requests Block */}
-        <div className="bg-white rounded-2xl p-6 sm:p-7 border border-beige shadow-sacred space-y-4">
-          <div className="flex items-center justify-between border-b border-beige/60 pb-3">
-            <h3 className="text-base font-heading font-bold text-brown">
-              New Booking Requests Awaiting Acceptance
-            </h3>
-            <span className="text-xs text-maroon font-semibold">Action Required</span>
-          </div>
-
-          <div className="p-4 sm:p-5 rounded-xl border border-beige bg-ivory/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <span className="text-[10px] uppercase font-bold text-brown/50">Booking #DS-2026-904</span>
-              <h4 className="text-base font-heading font-bold text-brown">Maha Rudrabhishek with Panchamrit</h4>
-              <p className="text-xs text-brown/75 mt-1">Devotee: <strong>Amit Saxena</strong> • South Extension II, New Delhi</p>
-              <div className="flex items-center gap-3 mt-2 text-xs text-brown/65">
-                <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5 text-gold-600" /> 28 Nov 2026</span>
-                <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-gold-600" /> 08:00 AM IST</span>
               </div>
-            </div>
+            )}
 
-            <div className="flex items-center gap-2">
-              <button
-                disabled={verificationStatus !== 'VERIFIED'}
-                className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-ivory text-xs font-semibold rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer"
-              >
-                <CheckCircle className="w-4 h-4" /> Accept
-              </button>
-              <button
-                disabled={verificationStatus !== 'VERIFIED'}
-                className="px-4 py-2 border border-rose-300 text-rose-700 hover:bg-rose-50 disabled:opacity-50 text-xs font-semibold rounded-xl transition flex items-center gap-1.5 cursor-pointer"
-              >
-                <XCircle className="w-4 h-4" /> Decline
-              </button>
-            </div>
-          </div>
-        </div>
+            {(activeTab === 'bookings' || activeTab === 'dashboard' || activeTab === 'calendar') && (
+              <div className="bg-white rounded-2xl border border-amber-200 p-4 md:p-6 mb-6">
+                <h2 className="text-lg font-bold text-amber-950 mb-4">Assigned Bookings</h2>
+                {bookings.length === 0 ? (
+                  <p className="text-sm text-gray-500">No bookings assigned yet.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-amber-100 text-xs text-amber-800">
+                          <th className="py-2 pr-4">Booking ID</th>
+                          <th className="py-2 pr-4">Puja</th>
+                          <th className="py-2 pr-4">Customer</th>
+                          <th className="py-2 pr-4">Date &amp; Time</th>
+                          <th className="py-2 pr-4">Status</th>
+                          <th className="py-2">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {bookings.map((b) => (
+                          <tr key={b.id} className="border-b border-amber-50">
+                            <td className="py-3 pr-4 font-mono text-xs">{b.bookingNumber || b.id.slice(0, 8)}</td>
+                            <td className="py-3 pr-4 font-semibold">{b.puja?.title || 'Puja'}</td>
+                            <td className="py-3 pr-4">{b.customer?.fullName}</td>
+                            <td className="py-3 pr-4 text-xs">
+                              {String(b.bookingDate || '').slice(0, 10)} • {b.timeSlot || 'Morning'}
+                            </td>
+                            <td className="py-3 pr-4">
+                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-xs font-semibold">
+                                {b.status}
+                              </span>
+                            </td>
+                            <td className="py-3">
+                              <button
+                                onClick={() => {
+                                  setSelectedBooking(b);
+                                  openChat(b.id);
+                                }}
+                                className="text-xs font-semibold text-amber-900 underline"
+                              >
+                                View &amp; Chat
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'reviews' && (
+              <div className="bg-white rounded-2xl border border-amber-200 p-6">
+                <h2 className="text-lg font-bold text-amber-950 mb-4">Customer Reviews</h2>
+                {reviews.length === 0 ? (
+                  <p className="text-sm text-gray-500">No reviews yet.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {reviews.map((r) => (
+                      <div key={r.id} className="p-3 rounded-xl bg-amber-50 border border-amber-100">
+                        <p className="font-bold text-sm">{r.rating} ★</p>
+                        <p className="text-sm text-gray-700 mt-1">{r.comment}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'notifications' && (
+              <div className="bg-white rounded-2xl border border-amber-200 p-6">
+                <h2 className="text-lg font-bold text-amber-950 mb-4">Notifications</h2>
+                {notifications.length === 0 ? (
+                  <p className="text-sm text-gray-500">No notifications yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {notifications.map((n) => (
+                      <div key={n.id} className="p-3 rounded-xl border border-amber-100">
+                        <p className="font-semibold text-sm text-amber-950">{n.title}</p>
+                        <p className="text-xs text-gray-600">{n.body}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'posts' && (
+              <div className="bg-white rounded-2xl border border-amber-200 p-6">
+                <h2 className="text-lg font-bold text-amber-950 mb-4">My Spiritual Posts ({posts.length})</h2>
+                <p className="text-sm text-gray-600">Posts submitted here go to Admin for approval before appearing in the Customer Feed.</p>
+              </div>
+            )}
+          </>
+        )}
       </main>
 
-      <Footer />
+      {/* Booking Detail + 1-Minute Free Chat Modal */}
+      {selectedBooking && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 border border-amber-200">
+            <div className="flex justify-between items-center border-b pb-3 mb-4">
+              <h3 className="text-lg font-bold text-amber-950">
+                {selectedBooking.puja?.title || 'Booking Details'}
+              </h3>
+              <button onClick={() => setSelectedBooking(null)} className="text-sm font-semibold text-gray-500">
+                Close ✕
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm mb-4">
+              <div>
+                <p className="text-xs text-amber-700 font-semibold">Customer</p>
+                <p className="font-bold">{selectedBooking.customer?.fullName}</p>
+                <p className="text-xs text-gray-600">{selectedBooking.customer?.phoneNumber}</p>
+              </div>
+              <div>
+                <p className="text-xs text-amber-700 font-semibold">Schedule</p>
+                <p>{String(selectedBooking.bookingDate || '').slice(0, 10)} • {selectedBooking.timeSlot}</p>
+                <p className="text-xs font-semibold text-amber-900">Status: {selectedBooking.status}</p>
+              </div>
+              <div className="md:col-span-2">
+                <p className="text-xs text-amber-700 font-semibold">Service Address</p>
+                <p className="text-xs text-gray-700">{selectedBooking.address?.fullAddress}</p>
+                {selectedBooking.address?.mapsUrl && (
+                  <a
+                    href={selectedBooking.address.mapsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs font-semibold text-amber-900 underline mt-1 inline-block"
+                  >
+                    Get Directions →
+                  </a>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2 mb-5">
+              <button onClick={() => updateStatus(selectedBooking.id, 'CONFIRMED')} className="px-3 py-1.5 rounded-lg bg-green-700 text-white text-xs font-semibold">Accept</button>
+              <button onClick={() => updateStatus(selectedBooking.id, 'IN_PROGRESS')} className="px-3 py-1.5 rounded-lg bg-amber-700 text-white text-xs font-semibold">Start Puja</button>
+              <button onClick={() => updateStatus(selectedBooking.id, 'COMPLETED')} className="px-3 py-1.5 rounded-lg bg-amber-900 text-white text-xs font-semibold">Mark Completed</button>
+              <button onClick={() => updateStatus(selectedBooking.id, 'CANCELLED')} className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold">Reject</button>
+            </div>
+
+            {/* 1-Minute Free Live Chat */}
+            <div className="border-t pt-4">
+              <div className="flex justify-between items-center mb-2">
+                <h4 className="font-bold text-sm text-amber-950">1-Minute Free Live Chat</h4>
+                <span className="text-xs font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900">
+                  {chatState?.expired
+                    ? 'Session Ended'
+                    : `00:${String(chatState?.remainingSeconds ?? 60).padStart(2, '0')} remaining`}
+                </span>
+              </div>
+
+              <div className="bg-[#FDF8F2] rounded-xl p-3 h-40 overflow-y-auto space-y-2 mb-3 border border-amber-100">
+                {(chatState?.messages || []).map((m: any) => (
+                  <div
+                    key={m.id}
+                    className={`p-2 rounded-lg text-xs max-w-[80%] ${
+                      m.senderRole === 'PANDIT' ? 'bg-amber-900 text-white ml-auto' : 'bg-white border text-gray-900'
+                    }`}
+                  >
+                    {m.message}
+                  </div>
+                ))}
+              </div>
+
+              {chatState?.expired ? (
+                <div className="p-3 rounded-xl bg-green-50 border border-green-200 text-center">
+                  <p className="text-xs text-green-900 mb-2">Your free 1-minute chat session has ended.</p>
+                  {chatState?.whatsappUrl ? (
+                    <a
+                      href={chatState.whatsappUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-block bg-green-700 text-white px-4 py-2 rounded-lg text-xs font-semibold"
+                    >
+                      Continue Conversation on WhatsApp
+                    </a>
+                  ) : (
+                    <p className="text-xs text-gray-600">Customer WhatsApp number not available.</p>
+                  )}
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <input
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    placeholder="Type message to customer..."
+                    className="flex-1 border rounded-lg px-3 py-2 text-xs"
+                  />
+                  <button
+                    onClick={sendChat}
+                    className="bg-amber-900 text-white px-4 py-2 rounded-lg text-xs font-semibold"
+                  >
+                    Send
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

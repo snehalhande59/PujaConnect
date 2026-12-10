@@ -24,6 +24,7 @@ import { HoroscopeModule } from './horoscope/horoscope.module';
 import { WalletModule } from './wallet/wallet.module';
 import { FeedModule } from './feed/feed.module';
 import { SpiritualModule } from './spiritual/spiritual.module';
+import { PanditDashboardModule } from './pandit-dashboard/pandit-dashboard.module';
 
 @Module({
   imports: [
@@ -55,6 +56,7 @@ import { SpiritualModule } from './spiritual/spiritual.module';
     WalletModule,
     FeedModule,
     SpiritualModule,
+    PanditDashboardModule,
   ],
 })
 export class AppModule {}
