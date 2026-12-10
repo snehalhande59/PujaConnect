@@ -7,6 +7,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'https://pujaconnect-api-he9
 
 const SIDEBAR_ITEMS = [
   { id: 'dashboard', label: 'Dashboard' },
+  { id: 'pandits', label: 'Pandit Management', managerOnly: true },
   { id: 'bookings', label: 'Assigned Bookings' },
   { id: 'calendar', label: 'Booking Calendar' },
   { id: 'communication', label: 'Customer Communication' },
@@ -33,6 +34,30 @@ export default function PanditDashboardPage() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Pandit Management state
+  const [panditsList, setPanditsList] = useState<any[]>([]);
+  const [panditSearch, setPanditSearch] = useState('');
+  const [panditVerFilter, setPanditVerFilter] = useState('ALL');
+  const [panditCityFilter, setPanditCityFilter] = useState('');
+  const [panditPage, setPanditPage] = useState(1);
+  const [panditTotal, setPanditTotal] = useState(0);
+  const [panditModalMode, setPanditModalMode] = useState<'none' | 'add' | 'edit' | 'view'>('none');
+  const [selectedPandit, setSelectedPandit] = useState<any>(null);
+  const [panditForm, setPanditForm] = useState({
+    fullName: '',
+    email: '',
+    phoneNumber: '',
+    city: '',
+    state: 'Maharashtra',
+    serviceAreas: '',
+    experienceYears: '5',
+    languages: 'Marathi, Hindi, Sanskrit',
+    specializations: 'Satyanarayan Puja, Rudrabhishek',
+    bio: '',
+    password: '',
+  });
+  const [panditFormMsg, setPanditFormMsg] = useState('');
 
   const getToken = () => (typeof window !== 'undefined' ? localStorage.getItem('pandit_token') || '' : '');
 
@@ -101,6 +126,65 @@ export default function PanditDashboardPage() {
       }
     } catch {}
   }, []);
+
+  const loadPandits = useCallback(async () => {
+    const token = getToken();
+    if (!token) return;
+    const params = new URLSearchParams({ page: String(panditPage), limit: '10' });
+    if (panditSearch.trim()) params.set('search', panditSearch.trim());
+    if (panditVerFilter !== 'ALL') params.set('verificationStatus', panditVerFilter);
+    if (panditCityFilter.trim()) params.set('city', panditCityFilter.trim());
+    const res = await fetch(`${API_BASE}/pandit-dashboard/pandits?${params.toString()}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      const raw = await res.json();
+      const data = raw?.data ?? raw;
+      setPanditsList(Array.isArray(data?.items) ? data.items : []);
+      setPanditTotal(Number(data?.total ?? 0));
+    }
+  }, [panditPage, panditSearch, panditVerFilter, panditCityFilter]);
+
+  useEffect(() => {
+    if (activeTab === 'pandits' && overview?.pandit?.canManagePandits) {
+      loadPandits();
+    }
+  }, [activeTab, overview?.pandit?.canManagePandits, loadPandits]);
+
+  const handleSavePandit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPanditFormMsg('');
+    const token = getToken();
+    const isEdit = panditModalMode === 'edit' && selectedPandit?.id;
+    const url = isEdit
+      ? `${API_BASE}/pandit-dashboard/pandits/${selectedPandit.id}`
+      : `${API_BASE}/pandit-dashboard/pandits`;
+    const res = await fetch(url, {
+      method: isEdit ? 'PATCH' : 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        ...panditForm,
+        experienceYears: Number(panditForm.experienceYears || 1),
+      }),
+    });
+    const raw = await res.json();
+    if (!res.ok) {
+      setPanditFormMsg(raw?.message || 'Could not save Pandit');
+      return;
+    }
+    setPanditModalMode('none');
+    await loadPandits();
+  };
+
+  const togglePanditStatus = async (p: any) => {
+    const token = getToken();
+    await fetch(`${API_BASE}/pandit-dashboard/pandits/${p.id}/active`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ isActive: !p.isActive }),
+    });
+    await loadPandits();
+  };
 
   useEffect(() => {
     loadData();
@@ -223,7 +307,7 @@ export default function PanditDashboardPage() {
           <p className="text-xs text-amber-700">{overview?.pandit?.fullName || 'Verified Pandit'}</p>
         </div>
         <nav className="space-y-1">
-          {SIDEBAR_ITEMS.map((item) => (
+          {SIDEBAR_ITEMS.filter((item) => !item.managerOnly || overview?.pandit?.canManagePandits).map((item) => (
             <button
               key={item.id}
               onClick={() => {
@@ -311,6 +395,163 @@ export default function PanditDashboardPage() {
           <p className="text-sm text-amber-800">Loading Pandit Dashboard...</p>
         ) : (
           <>
+            {activeTab === 'pandits' && overview?.pandit?.canManagePandits && (
+              <div className="bg-white rounded-2xl border border-amber-200 p-4 md:p-6 mb-6">
+                <div className="flex flex-col md:flex-row justify-between md:items-center gap-3 mb-4">
+                  <div>
+                    <h2 className="text-lg font-bold text-amber-950">Pandit Management ({panditTotal})</h2>
+                    <p className="text-xs text-amber-700">All database Pandit records • Synchronized with Admin Dashboard</p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setSelectedPandit(null);
+                      setPanditFormMsg('');
+                      setPanditForm({
+                        fullName: '',
+                        email: '',
+                        phoneNumber: '',
+                        city: '',
+                        state: 'Maharashtra',
+                        serviceAreas: '',
+                        experienceYears: '5',
+                        languages: 'Marathi, Hindi, Sanskrit',
+                        specializations: 'Satyanarayan Puja, Rudrabhishek',
+                        bio: '',
+                        password: '',
+                      });
+                      setPanditModalMode('add');
+                    }}
+                    className="px-4 py-2 rounded-xl bg-amber-900 text-white text-xs font-semibold"
+                  >
+                    + Add New Pandit
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+                  <input
+                    value={panditSearch}
+                    onChange={(e) => { setPanditSearch(e.target.value); setPanditPage(1); }}
+                    placeholder="Search name, email, mobile..."
+                    className="border border-amber-200 rounded-xl px-3 py-2 text-xs"
+                  />
+                  <input
+                    value={panditCityFilter}
+                    onChange={(e) => { setPanditCityFilter(e.target.value); setPanditPage(1); }}
+                    placeholder="Filter by city..."
+                    className="border border-amber-200 rounded-xl px-3 py-2 text-xs"
+                  />
+                  <select
+                    value={panditVerFilter}
+                    onChange={(e) => { setPanditVerFilter(e.target.value); setPanditPage(1); }}
+                    className="border border-amber-200 rounded-xl px-3 py-2 text-xs"
+                  >
+                    <option value="ALL">All Verification Statuses</option>
+                    <option value="PENDING">PENDING</option>
+                    <option value="VERIFIED">VERIFIED</option>
+                    <option value="REJECTED">REJECTED</option>
+                  </select>
+                </div>
+
+                {panditsList.length === 0 ? (
+                  <p className="text-sm text-gray-500 py-6 text-center">No Pandits found.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-amber-100 text-amber-800">
+                          <th className="py-2 pr-3">Full Name</th>
+                          <th className="py-2 pr-3">Contact</th>
+                          <th className="py-2 pr-3">Location</th>
+                          <th className="py-2 pr-3">Exp</th>
+                          <th className="py-2 pr-3">Verification</th>
+                          <th className="py-2 pr-3">Account</th>
+                          <th className="py-2">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {panditsList.map((p) => (
+                          <tr key={p.id} className="border-b border-amber-50">
+                            <td className="py-2.5 pr-3 font-semibold text-amber-950">{p.fullName}</td>
+                            <td className="py-2.5 pr-3">
+                              <div>{p.email}</div>
+                              <div className="text-gray-500">{p.phoneNumber || '-'}</div>
+                            </td>
+                            <td className="py-2.5 pr-3">{p.city}, {p.state}</td>
+                            <td className="py-2.5 pr-3">{p.experienceYears} yrs</td>
+                            <td className="py-2.5 pr-3">
+                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">
+                                {p.verificationStatus}
+                              </span>
+                            </td>
+                            <td className="py-2.5 pr-3">
+                              <span className={`px-2 py-0.5 rounded font-semibold ${p.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700'}`}>
+                                {p.isActive ? 'Active' : 'Inactive'}
+                              </span>
+                            </td>
+                            <td className="py-2.5 flex gap-2">
+                              <button
+                                onClick={() => { setSelectedPandit(p); setPanditModalMode('view'); }}
+                                className="text-amber-900 underline font-semibold"
+                              >
+                                View
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setSelectedPandit(p);
+                                  setPanditFormMsg('');
+                                  setPanditForm({
+                                    fullName: p.fullName || '',
+                                    email: p.email || '',
+                                    phoneNumber: p.phoneNumber || '',
+                                    city: p.city || '',
+                                    state: p.state || '',
+                                    serviceAreas: Array.isArray(p.serviceAreas) ? p.serviceAreas.join(', ') : '',
+                                    experienceYears: String(p.experienceYears || 1),
+                                    languages: Array.isArray(p.languages) ? p.languages.join(', ') : '',
+                                    specializations: Array.isArray(p.specializations) ? p.specializations.join(', ') : '',
+                                    bio: p.bio || '',
+                                    password: '',
+                                  });
+                                  setPanditModalMode('edit');
+                                }}
+                                className="text-blue-700 underline font-semibold"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => togglePanditStatus(p)}
+                                className="text-gray-700 underline font-semibold"
+                              >
+                                {p.isActive ? 'Deactivate' : 'Activate'}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <div className="flex justify-between items-center mt-4 text-xs">
+                  <button
+                    disabled={panditPage <= 1}
+                    onClick={() => setPanditPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 rounded border border-amber-200 disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <span>Page {panditPage}</span>
+                  <button
+                    disabled={panditsList.length < 10}
+                    onClick={() => setPanditPage((p) => p + 1)}
+                    className="px-3 py-1.5 rounded border border-amber-200 disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
+
             {activeTab === 'dashboard' && (
               <div>
                 <h1 className="text-2xl font-bold text-amber-950 mb-4">Pandit Overview</h1>
@@ -555,6 +796,133 @@ export default function PanditDashboardPage() {
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+      {/* Add / Edit / View Pandit Modal */}
+      {panditModalMode !== 'none' && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 border border-amber-200">
+            <div className="flex justify-between items-center border-b pb-3 mb-4">
+              <h3 className="text-lg font-bold text-amber-950">
+                {panditModalMode === 'add'
+                  ? 'Add New Pandit'
+                  : panditModalMode === 'edit'
+                    ? 'Edit Pandit Profile'
+                    : selectedPandit?.fullName || 'Pandit Details'}
+              </h3>
+              <button onClick={() => setPanditModalMode('none')} className="text-sm font-semibold text-gray-500">
+                Close ✕
+              </button>
+            </div>
+
+            {panditModalMode === 'view' && selectedPandit ? (
+              <div className="space-y-3 text-xs">
+                <div><span className="font-bold text-amber-900">Email:</span> {selectedPandit.email}</div>
+                <div><span className="font-bold text-amber-900">Mobile:</span> {selectedPandit.phoneNumber || '-'}</div>
+                <div><span className="font-bold text-amber-900">Location:</span> {selectedPandit.city}, {selectedPandit.state}</div>
+                <div><span className="font-bold text-amber-900">Service Areas:</span> {(selectedPandit.serviceAreas || []).join(', ')}</div>
+                <div><span className="font-bold text-amber-900">Experience:</span> {selectedPandit.experienceYears} years</div>
+                <div><span className="font-bold text-amber-900">Languages:</span> {(selectedPandit.languages || []).join(', ')}</div>
+                <div><span className="font-bold text-amber-900">Specializations:</span> {(selectedPandit.specializations || []).join(', ')}</div>
+                <div><span className="font-bold text-amber-900">Verification:</span> {selectedPandit.verificationStatus}</div>
+                <div><span className="font-bold text-amber-900">Assigned Bookings:</span> {selectedPandit.assignedBookingsCount ?? 0}</div>
+                <div><span className="font-bold text-amber-900">Bio:</span> {selectedPandit.bio || '-'}</div>
+              </div>
+            ) : (
+              <form onSubmit={handleSavePandit} className="space-y-3 text-xs">
+                {panditFormMsg && <p className="text-red-600 font-semibold">{panditFormMsg}</p>}
+                <input
+                  placeholder="Full Name *"
+                  value={panditForm.fullName}
+                  onChange={(e) => setPanditForm({ ...panditForm, fullName: e.target.value })}
+                  required
+                  className="w-full border border-amber-200 rounded-xl px-3 py-2"
+                />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <input
+                    type="email"
+                    placeholder="Email *"
+                    value={panditForm.email}
+                    disabled={panditModalMode === 'edit'}
+                    onChange={(e) => setPanditForm({ ...panditForm, email: e.target.value })}
+                    required
+                    className="w-full border border-amber-200 rounded-xl px-3 py-2 disabled:bg-gray-100"
+                  />
+                  <input
+                    placeholder="Mobile Number"
+                    value={panditForm.phoneNumber}
+                    onChange={(e) => setPanditForm({ ...panditForm, phoneNumber: e.target.value })}
+                    className="w-full border border-amber-200 rounded-xl px-3 py-2"
+                  />
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <input
+                    placeholder="City *"
+                    value={panditForm.city}
+                    onChange={(e) => setPanditForm({ ...panditForm, city: e.target.value })}
+                    required
+                    className="w-full border border-amber-200 rounded-xl px-3 py-2"
+                  />
+                  <input
+                    placeholder="State *"
+                    value={panditForm.state}
+                    onChange={(e) => setPanditForm({ ...panditForm, state: e.target.value })}
+                    required
+                    className="w-full border border-amber-200 rounded-xl px-3 py-2"
+                  />
+                </div>
+                <input
+                  placeholder="Service Areas (comma separated)"
+                  value={panditForm.serviceAreas}
+                  onChange={(e) => setPanditForm({ ...panditForm, serviceAreas: e.target.value })}
+                  className="w-full border border-amber-200 rounded-xl px-3 py-2"
+                />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <input
+                    type="number"
+                    placeholder="Experience (years)"
+                    value={panditForm.experienceYears}
+                    onChange={(e) => setPanditForm({ ...panditForm, experienceYears: e.target.value })}
+                    className="w-full border border-amber-200 rounded-xl px-3 py-2"
+                  />
+                  <input
+                    placeholder="Languages (comma separated)"
+                    value={panditForm.languages}
+                    onChange={(e) => setPanditForm({ ...panditForm, languages: e.target.value })}
+                    className="w-full border border-amber-200 rounded-xl px-3 py-2"
+                  />
+                </div>
+                <input
+                  placeholder="Puja Specializations (comma separated)"
+                  value={panditForm.specializations}
+                  onChange={(e) => setPanditForm({ ...panditForm, specializations: e.target.value })}
+                  className="w-full border border-amber-200 rounded-xl px-3 py-2"
+                />
+                <textarea
+                  placeholder="Biography / Qualifications"
+                  value={panditForm.bio}
+                  onChange={(e) => setPanditForm({ ...panditForm, bio: e.target.value })}
+                  rows={3}
+                  className="w-full border border-amber-200 rounded-xl px-3 py-2"
+                />
+                {panditModalMode === 'add' && (
+                  <input
+                    type="password"
+                    placeholder="Initial Login Password (optional, auto-generated if empty)"
+                    value={panditForm.password}
+                    onChange={(e) => setPanditForm({ ...panditForm, password: e.target.value })}
+                    className="w-full border border-amber-200 rounded-xl px-3 py-2"
+                  />
+                )}
+                <button
+                  type="submit"
+                  className="w-full bg-amber-900 text-white py-2.5 rounded-xl font-semibold"
+                >
+                  {panditModalMode === 'add' ? 'Save New Pandit (Pending Admin Verification)' : 'Update Pandit Profile'}
+                </button>
+              </form>
+            )}
           </div>
         </div>
       )}

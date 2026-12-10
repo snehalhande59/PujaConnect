@@ -92,4 +92,46 @@ export class PanditDashboardController {
   createPost(@Req() req: any, @Body() body: { title: string; category: string; content: string; status?: string }) {
     return this.service.createPost(req.user.userId, body);
   }
+
+  @UseGuards(RolesGuard)
+  @Roles('PANDIT', 'ADMIN')
+  @Get('pandits')
+  listAllPandits(@Req() req: any, @Query() query: any) {
+    return this.service.listAllPandits(req.user.userId, req.user.role, query);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles('PANDIT', 'ADMIN')
+  @Get('pandits/:id')
+  getPanditDetails(@Req() req: any, @Param('id') id: string) {
+    return this.service.getPanditDetails(req.user.userId, req.user.role, id);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles('PANDIT', 'ADMIN')
+  @Post('pandits')
+  createPandit(@Req() req: any, @Body() body: any) {
+    return this.service.createPandit(req.user.userId, req.user.role, body);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles('PANDIT', 'ADMIN')
+  @Patch('pandits/:id')
+  updatePandit(@Req() req: any, @Param('id') id: string, @Body() body: any) {
+    return this.service.updatePandit(req.user.userId, req.user.role, id, body);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles('PANDIT', 'ADMIN')
+  @Patch('pandits/:id/active')
+  togglePanditActive(@Req() req: any, @Param('id') id: string, @Body() body: { isActive: boolean }) {
+    return this.service.togglePanditActive(req.user.userId, req.user.role, id, Boolean(body.isActive));
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN')
+  @Patch('pandits/:id/manager-permission')
+  setManagerPermission(@Param('id') id: string, @Body() body: { allow: boolean }) {
+    return this.service.setManagerPermission(id, Boolean(body.allow));
+  }
 }

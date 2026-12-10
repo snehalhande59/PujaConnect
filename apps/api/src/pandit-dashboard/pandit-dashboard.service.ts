@@ -1,4 +1,11 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+  ConflictException,
+} from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 
 interface BookingChatSession {
@@ -16,8 +23,17 @@ interface BookingChatSession {
 export class PanditDashboardService {
   private chatSessions = new Map<string, BookingChatSession>();
   private panditPosts = new Map<string, any[]>();
+  private managerUserIds = new Set<string>();
 
   constructor(private readonly prisma: PrismaService) {}
+
+  private async isAuthorizedPanditManager(userId: string, role?: string): Promise<boolean> {
+    if (role === 'ADMIN') return true;
+    if (this.managerUserIds.has(userId)) return true;
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+    const demoEmail = (process.env.PANDIT_DEMO_EMAIL || 'pandit@devsutra.in').toLowerCase().trim();
+    return Boolean(user?.email && user.email.toLowerCase().trim() === demoEmail);
+  }
 
   private async getPanditProfileByUserId(userId: string) {
     const profile = await this.prisma.panditProfile.findUnique({
@@ -102,12 +118,15 @@ export class PanditDashboardService {
       take: 5,
     });
 
+    const canManage = await this.isAuthorizedPanditManager(userId);
     return {
       pandit: {
         id: profile.id,
+        userId: profile.userId,
         fullName: profile.fullName,
         city: profile.city,
         verificationStatus: profile.verificationStatus,
+        canManagePandits: canManage,
       },
       counts,
       todaySchedule: bookings
@@ -322,5 +341,343 @@ export class PanditDashboardService {
     list.unshift(post);
     this.panditPosts.set(userId, list);
     return post;
+  }
+
+  // --- PANDIT MANAGEMENT MODULE (ROLE-RESTRICTED) ---
+  async listAllPandits(
+    userId: string,
+    role: string,
+    query: {
+      search?: string;
+      city?: string;
+      specialization?: string;
+      verificationStatus?: string;
+      isActive?: string;
+      page?: number;
+      limit?: number;
+    },
+  ) {
+    const allowed = await this.isAuthorizedPanditManager(userId, role);
+    if (!allowed) {
+      throw new ForbiddenException('You do not have Pandit Management permission.');
+    }
+
+    const page = Math.max(1, Number(query.page || 1));
+    const limit = Math.min(50, Math.max(1, Number(query.limit || 20)));
+
+    const where: any = { user: { isDeleted: false } };
+    if (query.city?.trim()) {
+      where.city = { contains: query.city.trim(), mode: 'insensitive' };
+    }
+    if (query.verificationStatus && query.verificationStatus !== 'ALL') {
+      where.verificationStatus = query.verificationStatus;
+    }
+    if (query.isActive === 'true' || query.isActive === 'false') {
+      where.user.isActive = query.isActive === 'true';
+    }
+    if (query.specialization?.trim()) {
+      where.specializations = { has: query.specialization.trim() };
+    }
+    if (query.search?.trim()) {
+      const s = query.search.trim();
+      where.OR = [
+        { fullName: { contains: s, mode: 'insensitive' } },
+        { city: { contains: s, mode: 'insensitive' } },
+        { user: { email: { contains: s, mode: 'insensitive' } } },
+        { user: { phoneNumber: { contains: s, mode: 'insensitive' } } },
+      ];
+    }
+
+    const [total, rows] = await Promise.all([
+      this.prisma.panditProfile.count({ where }),
+      this.prisma.panditProfile.findMany({
+        where,
+        include: {
+          user: { select: { id: true, email: true, phoneNumber: true, isActive: true, createdAt: true } },
+          _count: { select: { bookings: true, reviewsReceived: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
+
+    return {
+      total,
+      page,
+      limit,
+      items: rows.map((p) => ({
+        id: p.id,
+        userId: p.userId,
+        fullName: p.fullName,
+        avatarUrl: p.avatarUrl,
+        email: p.user?.email || '',
+        phoneNumber: p.user?.phoneNumber || '',
+        city: p.city,
+        state: p.state,
+        serviceAreas: p.serviceAreas,
+        experienceYears: p.experienceYears,
+        languages: p.languages,
+        specializations: p.specializations,
+        bio: p.bio,
+        verificationStatus: p.verificationStatus,
+        rejectionReason: p.rejectionReason,
+        isAvailable: p.isAvailable,
+        isActive: p.user?.isActive ?? true,
+        averageRating: Number(p.averageRating || 0),
+        totalReviews: p._count?.reviewsReceived ?? p.totalReviews,
+        assignedBookingsCount: p._count?.bookings ?? 0,
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt,
+      })),
+    };
+  }
+
+  async getPanditDetails(userId: string, role: string, panditId: string) {
+    const p = await this.prisma.panditProfile.findUnique({
+      where: { id: panditId },
+      include: {
+        user: { select: { id: true, email: true, phoneNumber: true, isActive: true, createdAt: true } },
+        reviewsReceived: { orderBy: { createdAt: 'desc' }, take: 10 },
+        _count: { select: { bookings: true, reviewsReceived: true } },
+      },
+    });
+    if (!p) throw new NotFoundException('Pandit not found');
+
+    const allowed = (await this.isAuthorizedPanditManager(userId, role)) || p.userId === userId;
+    if (!allowed) {
+      throw new ForbiddenException('Access denied to this Pandit record');
+    }
+
+    const completedCount = await this.prisma.booking.count({
+      where: { panditProfileId: p.id, status: 'COMPLETED' },
+    });
+
+    return {
+      id: p.id,
+      userId: p.userId,
+      fullName: p.fullName,
+      avatarUrl: p.avatarUrl,
+      email: p.user?.email || '',
+      phoneNumber: p.user?.phoneNumber || '',
+      city: p.city,
+      state: p.state,
+      serviceAreas: p.serviceAreas,
+      experienceYears: p.experienceYears,
+      languages: p.languages,
+      specializations: p.specializations,
+      bio: p.bio,
+      verificationStatus: p.verificationStatus,
+      rejectionReason: p.rejectionReason,
+      isAvailable: p.isAvailable,
+      isActive: p.user?.isActive ?? true,
+      averageRating: Number(p.averageRating || 0),
+      totalReviews: p._count?.reviewsReceived ?? p.totalReviews,
+      assignedBookingsCount: p._count?.bookings ?? 0,
+      completedBookingsCount: completedCount,
+      reviews: p.reviewsReceived,
+      createdAt: p.createdAt,
+      updatedAt: p.updatedAt,
+    };
+  }
+
+  async createPandit(userId: string, role: string, dto: any) {
+    const allowed = await this.isAuthorizedPanditManager(userId, role);
+    if (!allowed) {
+      throw new ForbiddenException('Only authorized Pandit Managers or Admin can add a new Pandit.');
+    }
+
+    const email = String(dto.email || '').toLowerCase().trim();
+    const phoneNumber = String(dto.phoneNumber || '').trim();
+    const fullName = String(dto.fullName || '').trim();
+    const city = String(dto.city || '').trim();
+    const state = String(dto.state || '').trim();
+
+    if (!fullName || !email || !city || !state) {
+      throw new BadRequestException('Full Name, Email, City, and State are required.');
+    }
+
+    const existing = await this.prisma.user.findFirst({
+      where: {
+        OR: [{ email }, ...(phoneNumber ? [{ phoneNumber }] : [])],
+      },
+    });
+    if (existing) {
+      throw new ConflictException('A user with this email or mobile number already exists.');
+    }
+
+    const tempPassword = String(dto.password || '').trim() || `DevSutra@${Math.floor(1000 + Math.random() * 9000)}`;
+    const passwordHash = await bcrypt.hash(tempPassword, 10);
+
+    const createdUser = await this.prisma.user.create({
+      data: {
+        email,
+        phoneNumber: phoneNumber || null,
+        passwordHash,
+        role: 'PANDIT',
+        isActive: dto.isActive !== false,
+        panditProfile: {
+          create: {
+            fullName,
+            avatarUrl: dto.avatarUrl || null,
+            experienceYears: Math.max(0, Number(dto.experienceYears || 1)),
+            languages: Array.isArray(dto.languages)
+              ? dto.languages
+              : String(dto.languages || 'Hindi, Marathi')
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+            specializations: Array.isArray(dto.specializations)
+              ? dto.specializations
+              : String(dto.specializations || 'Satyanarayan Puja')
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+            city,
+            state,
+            serviceAreas: Array.isArray(dto.serviceAreas)
+              ? dto.serviceAreas
+              : String(dto.serviceAreas || city)
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+            bio: dto.bio || null,
+            verificationStatus: 'PENDING',
+            isAvailable: true,
+          },
+        },
+      },
+      include: { panditProfile: true },
+    });
+
+    // Personal welcome notification for the newly created Pandit (never include passwords!)
+    await this.prisma.notification.create({
+      data: {
+        userId: createdUser.id,
+        title: 'Welcome to DevSutra!',
+        message:
+          'Your Pandit account has been created successfully. Your account is pending Admin verification. Please complete your profile and verification process.',
+        type: 'SYSTEM',
+        link: '/pandit/dashboard',
+      },
+    });
+
+    return {
+      id: createdUser.panditProfile?.id,
+      userId: createdUser.id,
+      fullName: createdUser.panditProfile?.fullName,
+      email: createdUser.email,
+      verificationStatus: createdUser.panditProfile?.verificationStatus,
+    };
+  }
+
+  async updatePandit(userId: string, role: string, panditId: string, dto: any) {
+    const p = await this.prisma.panditProfile.findUnique({
+      where: { id: panditId },
+      include: { user: true },
+    });
+    if (!p) throw new NotFoundException('Pandit not found');
+
+    const isManager = await this.isAuthorizedPanditManager(userId, role);
+    if (!isManager && p.userId !== userId) {
+      throw new ForbiddenException('You can only edit your own Pandit profile.');
+    }
+
+    const updated = await this.prisma.panditProfile.update({
+      where: { id: panditId },
+      data: {
+        fullName: dto.fullName !== undefined ? String(dto.fullName).trim() : p.fullName,
+        avatarUrl: dto.avatarUrl !== undefined ? dto.avatarUrl : p.avatarUrl,
+        experienceYears:
+          dto.experienceYears !== undefined ? Math.max(0, Number(dto.experienceYears)) : p.experienceYears,
+        languages:
+          dto.languages !== undefined
+            ? Array.isArray(dto.languages)
+              ? dto.languages
+              : String(dto.languages)
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+            : p.languages,
+        specializations:
+          dto.specializations !== undefined
+            ? Array.isArray(dto.specializations)
+              ? dto.specializations
+              : String(dto.specializations)
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+            : p.specializations,
+        city: dto.city !== undefined ? String(dto.city).trim() : p.city,
+        state: dto.state !== undefined ? String(dto.state).trim() : p.state,
+        serviceAreas:
+          dto.serviceAreas !== undefined
+            ? Array.isArray(dto.serviceAreas)
+              ? dto.serviceAreas
+              : String(dto.serviceAreas)
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+            : p.serviceAreas,
+        bio: dto.bio !== undefined ? dto.bio : p.bio,
+        isAvailable: dto.isAvailable !== undefined ? Boolean(dto.isAvailable) : p.isAvailable,
+      },
+    });
+
+    if (dto.phoneNumber !== undefined && dto.phoneNumber !== p.user?.phoneNumber) {
+      await this.prisma.user.update({
+        where: { id: p.userId },
+        data: { phoneNumber: dto.phoneNumber ? String(dto.phoneNumber).trim() : null },
+      });
+    }
+
+    // Personal notification to the affected Pandit
+    await this.prisma.notification.create({
+      data: {
+        userId: p.userId,
+        title: 'Profile Updated',
+        message: 'Your DevSutra Pandit profile has been updated.',
+        type: 'SYSTEM',
+        link: '/pandit/dashboard',
+      },
+    });
+
+    return updated;
+  }
+
+  async togglePanditActive(userId: string, role: string, panditId: string, isActive: boolean) {
+    const allowed = await this.isAuthorizedPanditManager(userId, role);
+    if (!allowed) {
+      throw new ForbiddenException('Only authorized Pandit Managers or Admin can change account status.');
+    }
+    const p = await this.prisma.panditProfile.findUnique({ where: { id: panditId } });
+    if (!p) throw new NotFoundException('Pandit not found');
+
+    await this.prisma.user.update({
+      where: { id: p.userId },
+      data: { isActive },
+    });
+
+    await this.prisma.notification.create({
+      data: {
+        userId: p.userId,
+        title: isActive ? 'Account Activated' : 'Account Deactivated',
+        message: isActive
+          ? 'Your DevSutra Pandit account has been activated.'
+          : 'Your DevSutra Pandit account has been deactivated by an authorized manager.',
+        type: 'SYSTEM',
+        link: '/pandit/dashboard',
+      },
+    });
+
+    return { id: p.id, isActive };
+  }
+
+  async setManagerPermission(panditId: string, allow: boolean) {
+    const p = await this.prisma.panditProfile.findUnique({ where: { id: panditId } });
+    if (!p) throw new NotFoundException('Pandit not found');
+    if (allow) this.managerUserIds.add(p.userId);
+    else this.managerUserIds.delete(p.userId);
+    return { panditId: p.id, userId: p.userId, canManagePandits: allow };
   }
 }
